@@ -77,7 +77,7 @@
     "@eslint/js": "^10.0.1",
     "@vitest/coverage-v8": "^5.1.1",
     "@vitest/ui": "^5.1.1",
-    "dependency-cruiser": "18.8.0",
+    "dependency-cruiser": "18.9.0",
     "eslint": "^10.15.0",
     "eslint-config-functype": "^2.200.0",
     "eslint-config-prettier": "^10.1.8",
