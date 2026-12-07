@@ -81,7 +81,7 @@
     "eslint": "^10.15.0",
     "eslint-config-functype": "^2.200.0",
     "eslint-config-prettier": "^10.1.8",
-    "eslint-import-resolver-typescript": "4.4.5",
+    "eslint-import-resolver-typescript": "4.4.6",
     "eslint-plugin-boundaries": "7.4.5",
     "eslint-plugin-functype": "^2.200.0",
     "eslint-plugin-prettier": "^5.5.7",
