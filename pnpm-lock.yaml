@@ -232,10 +232,10 @@ importers:
         version: 14.0.0(eslint@10.16.0(supports-color@7.2.0))
       functype:
         specifier: ^2.0.0
-        version: 2.2.2
+        version: 2.6.0
       functype-os:
         specifier: ^2.0.0
-        version: 2.6.0(functype@2.2.2)
+        version: 2.6.0(functype@2.6.0)
       globals:
         specifier: ^17.14.0
         version: 17.15.0
@@ -1265,8 +1265,8 @@ packages:
     peerDependencies:
       functype: '>=2.0.0'
 
-  functype@2.2.2:
-    resolution: {integrity: sha512-yDdtdnoHMqMLNzvzuAs+0/248ezr0CU0mWxLqEo4r0FkaLD8OUAgAMlp3gkN6ZxPf2plCyFL3guaU2xyY3GoTA==}
+  functype@2.6.0:
+    resolution: {integrity: sha512-WrXza5sPnrtZoJSSRp2hddQoEJ9VVROYnJxQDLsa/TIiE/UppgYtNavNzGfmd+EWF3Z2yeqRJP2XKcCo/gz8Gg==}
     hasBin: true
 
   get-tsconfig@4.14.3:
@@ -2808,11 +2808,11 @@ snapshots:
 
   function-bind@1.1.2: {}
 
-  functype-os@2.6.0(functype@2.2.2):
+  functype-os@2.6.0(functype@2.6.0):
     dependencies:
-      functype: 2.2.2
+      functype: 2.6.0
 
-  functype@2.2.2: {}
+  functype@2.6.0: {}
 
   get-tsconfig@4.14.3:
     dependencies:
