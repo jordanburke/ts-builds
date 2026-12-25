@@ -231,6 +231,7 @@ describe('format.tool "oxfmt"', () => {
   it.each([
     ["stops when it has its own style", "ts-builds/prettier", { singleQuote: true }, 2],
     ["formats when it has ts-builds' style", { singleQuote: true }, "ts-builds/prettier", 0],
+    ["formats when its key is false", "ts-builds/prettier", false, 0],
   ])("goes by package.json before .prettierrc, as Prettier does, and %s", (_, rc, key, status) => {
     setUp()
     write(".prettierrc", `${JSON.stringify(rc)}\n`)

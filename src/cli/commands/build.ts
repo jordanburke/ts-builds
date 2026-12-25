@@ -130,7 +130,8 @@ function packageJsonDeclaresPrettier(dir: string): boolean {
       // An unparseable package.json is the consumer's problem, not ours — treat it as no config
       // and let prettier surface its own error.
       .flatMap((content) => Try(() => JSON.parse(content) as { prettier?: unknown } | null).toOption())
-      .flatMap((pkg) => Option(pkg?.prettier))
+      // Prettier skips a falsy key, such as `false`, and looks at the config files.
+      .flatMap((pkg) => Option(pkg?.prettier).filter(Boolean))
       .fold(
         () => false,
         () => true,
