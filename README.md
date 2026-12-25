@@ -226,7 +226,7 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **Stay on ESLint** if you use plugins of your own or `ts-builds/eslint-boundaries`. Neither has been tried in Oxlint.
 - `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
 
-**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. It leaves TOML alone, as Prettier does. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
+**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. It leaves TOML alone, as Prettier does. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
 
 ### For SPAs/React Apps (Vite)
 

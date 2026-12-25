@@ -188,6 +188,8 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 | `srcDir`                | string   | `"./src"`                                          | Source directory for linting                                   |
 | `testDir`               | string   | `"./test"`                                         | Test directory                                                 |
 | `buildMode`             | string   | `"tsdown"`                                         | Build tool: `"tsdown"` (libraries) or `"vite"` (SPAs)          |
+| `lint.tool`             | string   | `"eslint"`                                         | `"oxlint"` lints with the project's Oxlint                     |
+| `format.tool`           | string   | `"prettier"`                                       | `"oxfmt"` formats with the project's oxfmt                     |
 | `lint.useProjectEslint` | boolean  | `false`                                            | Use project's ESLint instead of bundled (for custom plugins)   |
 | `lint.includeTests`     | boolean  | `false`                                            | Also lint `testDir`, when it exists. A later major turns it on |
 | `lint.maxWarnings`      | number   | unset                                              | Fail lint past this many warnings, as `--max-warnings`         |

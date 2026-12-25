@@ -13,7 +13,7 @@ export type OxlintPreset = {
   plugins: ("typescript" | "unicorn")[]
   jsPlugins: { name: string; specifier: string }[]
   categories: { correctness: "off" }
-  options: { typeAware: boolean }
+  options: { typeAware: boolean; reportUnusedDisableDirectives: "warn" }
   env: Record<string, boolean>
   ignorePatterns: string[]
   rules: Rules
@@ -209,7 +209,8 @@ export const base: OxlintPreset = {
   jsPlugins: [plugin("simple-import-sort", "eslint-plugin-simple-import-sort")],
   // Oxlint turns on its own "correctness" rules by default. Only the rules named here run.
   categories: { correctness: "off" },
-  options: { typeAware: false },
+  // ESLint warns about these by default.
+  options: { typeAware: false, reportUnusedDisableDirectives: "warn" },
   env: { builtin: true, es2020: true, amd: true, browser: true, node: true },
   ignorePatterns: ["**/node_modules", "**/dist-ssr", "**/*.local"],
   rules: { ...errors(RECOMMENDED), "simple-import-sort/imports": "error", "simple-import-sort/exports": "error" },
@@ -224,7 +225,7 @@ const functypePresets = functypePlugin.configs as Readonly<Record<"recommended" 
 
 export const fp: OxlintPreset = {
   ...base,
-  options: { typeAware: true },
+  options: { ...base.options, typeAware: true },
   rules: { ...base.rules, ...STRICT },
   overrides: [
     ...base.overrides,

@@ -73,6 +73,17 @@ it("sets the same options as eslint-config-functype", () => {
   expect(optionsOf(fp.rules)).toEqual(optionsOf(functypeConfig.configs.recommended.rules as Record<string, unknown>))
 })
 
+it("sets the same options as eslint.config.functype.js for unbound-method", async () => {
+  const eslint = new ESLint({ cwd: root, overrideConfigFile: join(root, "eslint.config.functype.js") })
+  const { rules } = (await eslint.calculateConfigForFile(join(root, "src/a.ts"))) as { rules: Record<string, unknown> }
+  const [, options] = rules["@typescript-eslint/unbound-method"] as ReadonlyArray<unknown>
+  expect(functype.rules["typescript/unbound-method"]).toEqual(["error", options])
+})
+
+it("checks types in the presets that have type-aware rules", () => {
+  expect([base, fp, functype].map(({ options }) => options.typeAware)).toEqual([false, true, true])
+})
+
 it("loads no part of ESLint, which throws when pnpm gives typescript-eslint a project's TypeScript 7", () => {
   const script = `
     import { registerHooks } from "node:module"
@@ -91,7 +102,7 @@ describe.each([
   ["eslint.config.fp.js", fp],
   ["eslint.config.functype.js", functype],
 ])("the Oxlint twin of %s", (config, preset) => {
-  it.each(["src/a.ts", "src/a.tsx", "src/a.js", "test/a.spec.ts", "src/a.test.ts"])(
+  it.each(["src/a.ts", "src/a.tsx", "src/a.js", "test/a.spec.ts", "src/a.test.ts", "tests/a.ts", "src/__tests__/a.ts"])(
     "turns on the same rules at the same severity for %s",
     async (file) => {
       expect(levels(oxlintRules(preset, file))).toEqual(await eslintLevels(config, file))

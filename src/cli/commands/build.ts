@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import type { ESLint } from "eslint"
-import { List, Map, Option, Set, Try } from "functype"
+import { invariant, List, Map, Option, Set, Try } from "functype"
 import { Fs } from "functype-os"
 
 import { formatToolProblem, lintToolProblem, loadConfig, type ResolvedConfig, targetDir } from "../config"
@@ -258,6 +258,26 @@ export async function runFormat(check = false): Promise<number> {
 
 const OUR_PRETTIER_CONFIG = "ts-builds/prettier"
 
+/** The whole content of a config that only names ts-builds' style, or re-exports it. */
+const ONLY_OURS = [
+  /^(["']?)ts-builds\/prettier\1$/,
+  /^export \{ default \} from (["'])ts-builds\/prettier\1;?$/,
+  /^(?:export default|module\.exports =) (["'])ts-builds\/prettier\1;?$/,
+]
+
+/** True when the config is ts-builds' style as it is. One that extends it has settings of its own. */
+function isOurPrettierConfig(path: string): boolean {
+  return Fs.readFileSync(path)
+    .toOption()
+    .exists((content) =>
+      path.endsWith("package.json")
+        ? Try(() => (JSON.parse(content) as { prettier?: unknown }).prettier === OUR_PRETTIER_CONFIG).getOrElse(
+            () => false,
+          )
+        : ONLY_OURS.some((pattern) => pattern.test(content.trim())),
+    )
+}
+
 /** The nearest Prettier config, when it's the project's own and not ts-builds'. oxfmt doesn't read either. */
 export function ownPrettierConfig(startDir: string = targetDir): Option<string> {
   return ancestorDirs(startDir)
@@ -266,12 +286,7 @@ export function ownPrettierConfig(startDir: string = targetDir): Option<string> 
       const file = PRETTIER_CONFIG_FILES.map((name) => join(dir, name)).find((path) => Fs.existsSync(path))
       return file.getOrElse(() => join(dir, "package.json"))
     })
-    .filter(
-      (path) =>
-        !Fs.readFileSync(path)
-          .toOption()
-          .exists((content) => content.includes(OUR_PRETTIER_CONFIG)),
-    )
+    .filter((path) => !isOurPrettierConfig(path))
 }
 
 /** ts-builds' `oxfmt-config.json`, the same style as its Prettier config. */
@@ -478,10 +493,11 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
     ),
   )
   const args = ["-f", "json", ...(fix ? ["--fix"] : []), ...lintTargets(config, targetDir)]
-  const { stdout } = await runScript(script, args, true)
+  const { code, stdout } = await runScript(script, args, true)
   const output = readOxlintOutput(stdout).orThrow((error) => error)
   const results = toEslintResults(output)
   const report = { ...buildLintReport(results, fix, pkg), fileCount: output.number_of_files }
+  invariant(code === 0 || report.errorCount > 0, `✗ Oxlint exited with code ${code} and reported no errors`)
   await writeLintReport(report, targetDir)
   void (await Try.fromPromise(writeAll(process.stdout, formatResults(results))))
   return report

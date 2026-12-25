@@ -95,6 +95,13 @@ export const c = [a, b] as any
     expect(report()).toMatchObject({ fix: true, errorCount: 0 })
   })
 
+  it("warns about a disable comment that silences nothing, as ESLint does", () => {
+    setUp({ maxWarnings: 0 })
+    write("src/a.ts", "// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport const a = 1\n")
+    expect(run("lint:check").status).toBe(1)
+    expect(report().warningCount).toBe(1)
+  })
+
   it("applies lint.maxWarnings and lint.includeTests", () => {
     setUp({ maxWarnings: 0, includeTests: true })
     write("src/a.ts", "export const a = 1\n")
@@ -181,6 +188,14 @@ describe('format.tool "oxfmt"', () => {
     write(".prettierrc", '{ "singleQuote": true }\n')
     expect(run("format")).toMatchObject({ status: 2, output: expect.stringContaining("--migrate prettier") as string })
     write(".prettierrc", '"ts-builds/prettier"\n')
+    expect(run("format").status).toBe(0)
+    rmSync(join(state.dir, ".prettierrc"))
+    write(
+      "prettier.config.mjs",
+      'import base from "ts-builds/prettier"\n\nexport default { ...base, singleQuote: true }\n',
+    )
+    expect(run("format").status).toBe(2)
+    write("prettier.config.mjs", 'export { default } from "ts-builds/prettier"\n')
     expect(run("format").status).toBe(0)
   })
 
