@@ -91,7 +91,8 @@ export function bundledPrettierConfigPath(): Option<string> {
 }
 
 /**
- * Config filenames prettier discovers, in its own precedence order (prettier 3.9). Kept in sync
+ * Config filenames prettier discovers, in its own precedence order (prettier 3.10). A `prettier` key
+ * in the same folder's package.json comes before all of them. Kept in sync
  * with https://prettier.io/docs/configuration — a name missing here makes us wrongly conclude the
  * consumer has no config and override it with `--config`.
  */
@@ -102,16 +103,16 @@ const PRETTIER_CONFIG_FILES = List([
   ".prettierrc.yaml",
   ".prettierrc.json5",
   ".prettierrc.js",
-  ".prettierrc.mjs",
-  ".prettierrc.cjs",
-  ".prettierrc.ts",
-  ".prettierrc.mts",
-  ".prettierrc.cts",
   "prettier.config.js",
-  "prettier.config.mjs",
-  "prettier.config.cjs",
+  ".prettierrc.ts",
   "prettier.config.ts",
+  ".prettierrc.mjs",
+  "prettier.config.mjs",
+  ".prettierrc.mts",
   "prettier.config.mts",
+  ".prettierrc.cjs",
+  "prettier.config.cjs",
+  ".prettierrc.cts",
   "prettier.config.cts",
   ".prettierrc.toml",
 ])
@@ -129,7 +130,8 @@ function packageJsonDeclaresPrettier(dir: string): boolean {
       // An unparseable package.json is the consumer's problem, not ours — treat it as no config
       // and let prettier surface its own error.
       .flatMap((content) => Try(() => JSON.parse(content) as { prettier?: unknown } | null).toOption())
-      .flatMap((pkg) => Option(pkg?.prettier))
+      // Prettier skips a falsy key, such as `false`, and looks at the config files.
+      .flatMap((pkg) => Option(pkg?.prettier).filter(Boolean))
       .fold(
         () => false,
         () => true,
@@ -287,13 +289,16 @@ function isOurPrettierConfig(path: string): boolean {
     )
 }
 
-/** The nearest Prettier config, when it's the project's own and not ts-builds'. oxfmt doesn't read either. */
+/** The config Prettier would use, when it's the project's own and not ts-builds'. oxfmt doesn't read either. */
 export function ownPrettierConfig(startDir: string = targetDir): Option<string> {
   return ancestorDirs(startDir)
     .find((dir) => hasPrettierConfigFile(dir) || packageJsonDeclaresPrettier(dir))
     .map((dir) => {
-      const file = PRETTIER_CONFIG_FILES.map((name) => join(dir, name)).find((path) => Fs.existsSync(path))
-      return file.getOrElse(() => join(dir, "package.json"))
+      const packageJson = join(dir, "package.json")
+      if (packageJsonDeclaresPrettier(dir)) return packageJson
+      return PRETTIER_CONFIG_FILES.map((name) => join(dir, name))
+        .find((path) => Fs.existsSync(path))
+        .getOrElse(() => packageJson)
     })
     .filter((path) => !isOurPrettierConfig(path))
 }

@@ -6,6 +6,21 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+## 5.1.1 (2026-12-25)
+
+### Changed
+
+- **The Oxlint presets no longer turn on `typescript/prefer-optional-chain`.** Oxlint's version is
+  experimental, and reports conditions that `?.` would change. To keep it, set
+  `"typescript/prefer-optional-chain": "error"` in your `oxlint.config.ts`. The ESLint presets still have it.
+  Remove disable comments for this rule: they now warn as unused, and `lint.maxWarnings: 0` fails on that.
+
+### Fixed
+
+- **`format` with oxfmt reads `package.json` before other Prettier configs, as Prettier does.** It missed
+  a custom `prettier` key in `package.json` behind a `.prettierrc` that names `ts-builds/prettier`, and
+  formatted over that style instead of stopping.
+
 ## 5.1.0 (2026-12-25)
 
 ### Added

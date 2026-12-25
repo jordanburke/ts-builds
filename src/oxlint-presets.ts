@@ -147,7 +147,6 @@ const STRICT: Rules = {
   "typescript/no-misused-promises": "error",
   "typescript/require-await": "error",
   "typescript/prefer-nullish-coalescing": "error",
-  "typescript/prefer-optional-chain": "error",
   "typescript/no-unnecessary-condition": "warn",
   "typescript/strict-boolean-expressions": [
     "warn",

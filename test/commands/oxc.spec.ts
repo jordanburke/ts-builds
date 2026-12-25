@@ -228,6 +228,27 @@ describe('format.tool "oxfmt"', () => {
     expect(run("format").status).toBe(0)
   })
 
+  it.each([
+    ["stops when it has its own style", "ts-builds/prettier", { singleQuote: true }, 2],
+    ["formats when it has ts-builds' style", { singleQuote: true }, "ts-builds/prettier", 0],
+    ["formats when its key is false", "ts-builds/prettier", false, 0],
+  ])("goes by package.json before .prettierrc, as Prettier does, and %s", (_, rc, key, status) => {
+    setUp()
+    write(".prettierrc", `${JSON.stringify(rc)}\n`)
+    write("package.json", `${JSON.stringify({ name: "fixture", type: "module", prettier: key })}\n`)
+    expect(run("format").status).toBe(status)
+  })
+
+  it.each([
+    ["prettier.config.mjs", 'export { default } from "./ts-builds/prettier"\n'],
+    ["prettier.config.mjs", 'import a from "ts-builds/prettier"\nimport b from "./b.mjs"\n\nexport default b\n'],
+    ["prettier.config.cjs", 'module.exports = { ...require("ts-builds/prettier"), semi: true }\n'],
+  ])("stops when %s does more than pass on ts-builds' style (%j)", (file, content) => {
+    setUp()
+    write(file, content)
+    expect(run("format").status).toBe(2)
+  })
+
   it("says how to install oxfmt when it's missing", () => {
     setUp()
     rmSync(join(state.dir, "node_modules/oxfmt"))

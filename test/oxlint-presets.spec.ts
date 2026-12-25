@@ -18,6 +18,7 @@ const NOT_IN_OXLINT = [
   "prettier/prettier", // `format` checks formatting.
   "no-octal", // Oxlint has no such rule. Octal literals don't parse in an ES module.
   "no-dupe-args", // Nor this one. Duplicate parameters don't parse in an ES module.
+  "@typescript-eslint/prefer-optional-chain", // Oxlint's is experimental, and reports code a `?.` would change.
 ]
 
 const LEVELS = ["off", "warn", "error"]
