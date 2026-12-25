@@ -204,7 +204,7 @@ pnpm add -D oxlint oxlint-tsgolint typescript@^6.0.3 "@typescript/native@npm:typ
 export { default } from "ts-builds/oxlint-functype"
 ```
 
-| Preset                      | Same rules as               |
+| Preset                      | Rules follow                |
 | --------------------------- | --------------------------- |
 | `ts-builds/oxlint-functype` | `ts-builds/eslint-functype` |
 | `ts-builds/oxlint-fp`       | `ts-builds/eslint-fp`       |
@@ -221,6 +221,7 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **Move your own ESLint settings over.** Oxlint doesn't read `eslint.config.*`. Put ignored paths in `ignorePatterns: [...functype.ignorePatterns, "src/generated/**"]`, and per-folder rules in `overrides`.
 - **Same rules, some new names.** `@typescript-eslint/x` is `typescript/x`, except `no-unused-vars`, `no-unused-expressions` and `no-array-constructor`, which have no prefix. `eslint-disable` comments keep working, old names included.
 - **Oxlint has its own implementation of most rules,** so it can report a little more or less than ESLint. Run both once when you switch, and remove disable comments for rules Oxlint doesn't run, such as `prettier/prettier`: it warns that they do nothing.
+- **`prefer-optional-chain` is off.** Oxlint's version is experimental, and reports conditions that `?.` would change. To run it anyway, set `"typescript/prefer-optional-chain": "error"`.
 - **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
 - `lint.includeTests`, `lint.maxWarnings` and `lint:summary` work as with ESLint. Lint telemetry isn't sent, and the lint report doesn't count silenced or fixable findings.
 - **Stay on ESLint** if you use plugins of your own or `ts-builds/eslint-boundaries`. Neither has been tried in Oxlint.
