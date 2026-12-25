@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "ts-builds",
-      "description": "Guide for creating TypeScript libraries using ts-builds and applying its standards to existing projects. Use when setting up new npm packages, standardizing build scripts, configuring tooling (tsdown, Vitest, ESLint, Prettier, Oxlint, oxfmt), or applying ESM patterns.",
+      "description": "Guide for creating TypeScript libraries using ts-builds and applying its standards to existing projects. Use when setting up new npm packages, standardizing build scripts, configuring tooling (tsdown, Vitest, ESLint, Prettier, Oxlint, oxfmt), moving a project from ESLint and Prettier to Oxlint and oxfmt, or applying ESM patterns.",
       "source": "./",
       "strict": false,
       "skills": ["./.claude/skills/ts-builds"]

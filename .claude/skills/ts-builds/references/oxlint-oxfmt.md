@@ -16,6 +16,7 @@ Stay on ESLint when the project:
 
 - keeps known hits in `eslint-suppressions.json`. Oxlint 1.99 can't read it.
 - uses `ts-builds/eslint-boundaries`. It hasn't been tried in Oxlint.
+- has ESLint plugins that don't run in Oxlint. Many do, through `jsPlugins`, so try them first.
 
 ## Move a project
 
@@ -42,8 +43,17 @@ Stay on ESLint when the project:
    Replace a custom command such as `eslint ./src ./test --max-warnings=0` with `"includeTests": true` and
    `"maxWarnings": 0` under `lint`.
 
-3. Delete `eslint.config.*` and run `npx ts-builds init`, which writes `oxlint.config.ts`. It uses the functype preset. If
-   the project was on `ts-builds/eslint`, change it to `ts-builds/oxlint`.
+   Remove `lint.useProjectEslint` if it's set. Lint stops when both are there.
+
+3. Delete `eslint.config.*` and write `oxlint.config.ts` with the preset the project had: `ts-builds/oxlint-functype` for
+   `ts-builds/eslint-functype`, or `ts-builds/oxlint` for `ts-builds/eslint`.
+
+   ```typescript
+   export { default } from "ts-builds/oxlint-functype"
+   ```
+
+   In a workspace, write one at the root for every package, or one in each package. Don't run `ts-builds init` there: at the root it writes an ESLint config again, and in a package it adds a second
+   `pnpm-workspace.yaml`.
 
 4. Move the project's own settings over by hand. Spread the preset, and put overrides after the preset's, because the last
    match wins:
@@ -65,7 +75,8 @@ Stay on ESLint when the project:
    `npx oxfmt --migrate prettier` first. Keep `.prettierignore`, which oxfmt reads.
 
 6. Replace any direct `prettier` call. Bare `oxfmt` uses its own defaults, with semicolons and 100 columns, so pass the
-   style: `oxfmt -c node_modules/ts-builds/oxfmt-config.json --check README.md scripts`.
+   style: `oxfmt -c node_modules/ts-builds/oxfmt-config.json --check README.md scripts`. The path is from the folder that
+   has ts-builds installed, which in a workspace may only be the root.
 
 7. Tell Dependabot to skip the next TypeScript major, and update the docs that name ESLint or Prettier.
 
@@ -86,7 +97,8 @@ Stay on ESLint when the project:
 - **`prefer-optional-chain` is off,** because Oxlint's version is experimental.
 - **Disable comments keep working,** ESLint names included. Remove those for rules Oxlint doesn't run: they warn as unused.
 - **`lint` no longer checks formatting.** `format:check` does, and `ts-builds ci` runs both.
-- **oxfmt tidies TOML inside Markdown,** which Prettier leaves alone. `.toml` files are skipped.
+- **oxfmt tidies TOML inside Markdown,** which Prettier leaves alone. `.toml` files are skipped, unless you
+  migrated a Prettier config of your own: then add `**/*.toml` to its `ignorePatterns`.
 - **Editors:** use the Oxc extension. Prettier's format-on-save falls back to its own defaults and adds semicolons.
 - **React Compiler rules** need another name, because Oxlint has its own `react-hooks`. Add
   `{ name: "react-compiler", specifier: "eslint-plugin-react-hooks" }` to `jsPlugins`, add `"react"` to `plugins`, and call

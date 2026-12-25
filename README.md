@@ -224,10 +224,10 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **`prefer-optional-chain` is off.** Oxlint's version is experimental, and reports conditions that `?.` would change. To run it anyway, set `"typescript/prefer-optional-chain": "error"`.
 - **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
 - `lint.includeTests`, `lint.maxWarnings` and `lint:summary` work as with ESLint. Lint telemetry isn't sent, and the lint report doesn't count silenced or fixable findings.
-- **Stay on ESLint** if you use plugins of your own or `ts-builds/eslint-boundaries`. Neither has been tried in Oxlint.
+- **Stay on ESLint** if you use `ts-builds/eslint-boundaries`, which hasn't been tried in Oxlint, or a plugin that doesn't run there. Many do, through `jsPlugins`.
 - `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
 
-**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. It leaves TOML alone, as Prettier does. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
+**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. It skips `.toml` files, as Prettier does, but tidies TOML blocks inside Markdown. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
 
 ### For SPAs/React Apps (Vite)
 
