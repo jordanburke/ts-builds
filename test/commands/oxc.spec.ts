@@ -102,6 +102,23 @@ export const c = [a, b] as any
     expect(report().warningCount).toBe(1)
   })
 
+  it("shows the warnings and fails when the project's own Oxlint config limits them", () => {
+    setUp()
+    write(
+      "oxlint.config.ts",
+      `import functype from "ts-builds/oxlint-functype"
+
+export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
+`,
+    )
+    write("src/a.ts", "export const a = (s: string) => (s === undefined ? 1 : 2)\n")
+    const { status, output } = run("lint:check")
+    expect(status).toBe(1)
+    expect(output).toContain("typescript/no-unnecessary-condition")
+    expect(output).toContain("more warnings than its own config allows: 1.")
+    expect(report()).toMatchObject({ warningCount: 1, errorCount: 0 })
+  })
+
   it("applies lint.maxWarnings and lint.includeTests", () => {
     setUp({ maxWarnings: 0, includeTests: true })
     write("src/a.ts", "export const a = 1\n")
@@ -195,7 +212,19 @@ describe('format.tool "oxfmt"', () => {
       'import base from "ts-builds/prettier"\n\nexport default { ...base, singleQuote: true }\n',
     )
     expect(run("format").status).toBe(2)
-    write("prettier.config.mjs", 'export { default } from "ts-builds/prettier"\n')
+  })
+
+  it.each([
+    ["prettier.config.mjs", 'export { default } from "ts-builds/prettier"\n'],
+    ["prettier.config.mjs", '// Shared style.\nimport config from "ts-builds/prettier"\n\nexport default config\n'],
+    [
+      "prettier.config.cjs",
+      '/** @type {import("prettier").Config} */\nmodule.exports = require("ts-builds/prettier")\n',
+    ],
+    [".prettierrc.yaml", "# Shared style.\nts-builds/prettier\n"],
+  ])("formats when %s only passes on ts-builds' style (%j)", (file, content) => {
+    setUp()
+    write(file, content)
     expect(run("format").status).toBe(0)
   })
 

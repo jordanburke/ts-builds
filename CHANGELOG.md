@@ -6,6 +6,8 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+## 5.1.0 (2026-12-25)
+
 ### Added
 
 - **Oxlint and oxfmt, opt-in.** Set `"lint": { "tool": "oxlint" }` or `"format": { "tool": "oxfmt" }`, or both,
