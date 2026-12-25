@@ -2,6 +2,8 @@
 
 This guide helps you standardize npm/pnpm scripts across TypeScript projects using the established pattern from [ts-builds-template](https://github.com/jordanburke/ts-builds-template).
 
+To lint with Oxlint and format with oxfmt instead of ESLint and Prettier, follow [Oxlint and oxfmt](.claude/skills/ts-builds/references/oxlint-oxfmt.md).
+
 ## Quick Copy-Paste Prompt for Claude Code
 
 ````
