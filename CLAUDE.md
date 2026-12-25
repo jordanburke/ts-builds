@@ -379,6 +379,20 @@ Both `--fix` additions preserve existing `pnpm-workspace.yaml` content, never
 duplicate a top-level key, and are idempotent. The release-age detection lives
 behind an injectable probe (`PnpmReleaseAgeProbe`) for testability.
 
+### Oxlint and oxfmt (opt-in)
+
+`lint.tool: "oxlint"` and `format.tool: "oxfmt"` pick the tool; `src/cli/oxc.ts` finds and runs it, and
+`src/oxlint-presets.ts` holds the three presets.
+
+- **The tools are optional peer dependencies,** not bundled. They're large, and the functype plugin looks
+  for TypeScript 7.1 from the project, where pnpm wouldn't expose a copy bundled here.
+- **The presets are lists, checked against ESLint.** Loading ESLint to derive them would cost more than the
+  lint. `test/oxlint-presets.spec.ts` compares them with what ESLint computes, so a dependency bump that adds
+  a rule fails there. Add the rule, or list it in `NOT_IN_OXLINT` with the reason.
+- **`jsPlugins` are absolute paths,** because Oxlint resolves a plugin from the project.
+- **No Oxlint config is an error.** Oxlint would run its own defaults and pass.
+- **oxfmt with someone's own Prettier config is an error.** It would drop their style without a word.
+
 ### Architecture boundaries (#239, preview)
 
 `ts-builds/architecture` (`src/architecture.ts`) exports `defineArchitecture`, which validates

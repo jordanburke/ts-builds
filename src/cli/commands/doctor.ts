@@ -3,7 +3,7 @@ import { join } from "node:path"
 import { List, Option } from "functype"
 import { Fs } from "functype-os"
 
-import { targetDir } from "../config"
+import { loadConfig, targetDir } from "../config"
 import { checkFunctype } from "../functype-checks"
 import { detectPnpm11Issues, migratePnpm11 } from "../pnpm11"
 
@@ -233,7 +233,7 @@ export async function runDoctor(fix = false): Promise<number> {
         { name: "Files", results: checkFiles(pkg) },
         { name: "Declarations", results: checkDeclarations("dist") },
         { name: "Peer dependencies", results: checkPeerDeps(pkg) },
-        { name: "functype", results: await checkFunctype(targetDir, pkg) },
+        { name: "functype", results: await checkFunctype(targetDir, pkg, loadConfig().lint.tool) },
         { name: "pnpm 11 readiness", results: detectPnpm11Issues() },
       ])
 

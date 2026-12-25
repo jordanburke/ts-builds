@@ -8,6 +8,10 @@ conventional commits via `ts-builds changelog`.
 
 ### Added
 
+- **Oxlint and oxfmt, opt-in.** Set `"lint": { "tool": "oxlint" }` or `"format": { "tool": "oxfmt" }`, or both,
+  and install the tool yourself. `ts-builds/oxlint-functype`, `/oxlint-fp` and `/oxlint` turn on the same
+  rules as their ESLint twins, and `ts-builds/oxfmt` is the Prettier style. ESLint and Prettier stay the
+  default. See "Oxlint and oxfmt" in the README.
 - **`ts-builds init` writes `eslint.config.mjs`** with `ts-builds/eslint-functype` when the project has
   no ESLint config. An existing config is never edited. If it uses `ts-builds/eslint` while `functype`
   is a dependency, `init` says so. To opt out of functype, import `ts-builds/eslint` instead.

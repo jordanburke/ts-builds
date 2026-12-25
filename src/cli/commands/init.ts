@@ -5,14 +5,8 @@ import type { Option } from "functype"
 import { Try } from "functype"
 
 import type { TsBuildsConfig } from "../config"
-import { cwdEscapesPackageRoot, targetDir } from "../config"
-import {
-  BASE_PRESET,
-  eslintConfigImports,
-  FUNCTYPE_CONFIG_SOURCE,
-  FUNCTYPE_PRESET,
-  nearestEslintConfig,
-} from "../eslint-preset"
+import { cwdEscapesPackageRoot, loadConfig, targetDir } from "../config"
+import { eslintConfigImports, linterFor, type LinterSetup } from "../eslint-preset"
 import type { DependencyFields } from "../functype-checks"
 import { functypeDeclarations, usesBasePresetOnly } from "../functype-checks"
 import { findWorkspaceRoot } from "../pnpm11"
@@ -41,10 +35,10 @@ export function ensureWorkspaceHoistPatterns(): void {
   console.log(`✓ Updated pnpm-workspace.yaml with publicHoistPattern (${hoistPatterns.length} patterns)`)
 }
 
-/** The project's own ESLint config: in this directory, or above it up to the workspace root. */
-function projectEslintConfig(): Option<string> {
+/** The project's own lint config: in this directory, or above it up to the workspace root. */
+function projectLintConfig(linter: LinterSetup): Option<string> {
   const root = findWorkspaceRoot(targetDir).getOrElse(() => targetDir)
-  return nearestEslintConfig(targetDir).filter((path) => !cwdEscapesPackageRoot(path, root))
+  return linter.nearestConfig(targetDir).filter((path) => !cwdEscapesPackageRoot(path, root))
 }
 
 function declaresFunctype(): boolean {
@@ -53,14 +47,14 @@ function declaresFunctype(): boolean {
     .getOrElse(() => false)
 }
 
-/** Writes a functype `eslint.config.mjs` when the project has no ESLint config. Never edits an existing one. */
-function ensureEslintConfig(existing: Option<string>): Promise<void> {
+/** Writes a functype lint config when the project has none, for the linter `lint.tool` names. Never edits an existing one. */
+function ensureLintConfig(linter: LinterSetup, existing: Option<string>): Promise<void> {
   return existing.fold(
     () => {
-      writeFileSync(join(targetDir, "eslint.config.mjs"), FUNCTYPE_CONFIG_SOURCE)
-      console.log(`✓ Created eslint.config.mjs with the ${FUNCTYPE_PRESET} preset`)
+      writeFileSync(join(targetDir, linter.configFile), linter.configSource)
+      console.log(`✓ Created ${linter.configFile} with the ${linter.functype} preset`)
       if (!declaresFunctype()) {
-        console.log(`  Its rules expect functype: run 'pnpm add functype', or import ${BASE_PRESET} to opt out`)
+        console.log(`  Its rules expect functype: run 'pnpm add functype', or import ${linter.base} to opt out`)
       }
       if (!existsSync(join(targetDir, "tsconfig.json"))) {
         console.log("  Its type-aware rules need a tsconfig.json that includes every linted file")
@@ -69,9 +63,9 @@ function ensureEslintConfig(existing: Option<string>): Promise<void> {
     },
     async (path) => {
       const name = relative(targetDir, path)
-      if (declaresFunctype() && usesBasePresetOnly(await eslintConfigImports(path))) {
-        console.log(`! ${name} uses ${BASE_PRESET}, which has no functype rules, but package.json declares functype.`)
-        console.log(`  Left unchanged. Import "${FUNCTYPE_PRESET}" there to enforce functype.`)
+      if (declaresFunctype() && usesBasePresetOnly(await eslintConfigImports(path), linter)) {
+        console.log(`! ${name} uses ${linter.base}, which has no functype rules, but package.json declares functype.`)
+        console.log(`  Left unchanged. Import "${linter.functype}" there to enforce functype.`)
       }
     },
   )
@@ -81,9 +75,10 @@ export async function init(): Promise<void> {
   console.log("Initializing ts-builds...")
 
   // Found before the hoist step, which can create a pnpm-workspace.yaml here and move the workspace root.
-  const eslintConfig = projectEslintConfig()
+  const linter = linterFor(loadConfig().lint.tool)
+  const lintConfig = projectLintConfig(linter)
   ensureWorkspaceHoistPatterns()
-  await ensureEslintConfig(eslintConfig)
+  await ensureLintConfig(linter, lintConfig)
 
   console.log("\nDone! Your project is configured to hoist CLI binaries from peer dependencies.")
   console.log("\nNext steps:")
@@ -115,6 +110,8 @@ Configuration options:
   testDir        Test directory (default: "./test"); linted with lint.includeTests
   buildMode      "tsdown" (default, libraries) or "vite" (SPAs/React apps)
   lint           Lint settings: { "maxWarnings": 0, "useProjectEslint": true, "includeTests": true }
+                 { "tool": "oxlint" } lints with Oxlint, which you install yourself
+  format         { "tool": "oxfmt" } formats with oxfmt, which you install yourself
   validateChain  Commands to run for validate (default shown above)
   commands       Custom commands: { "name": "shell command" }
   chains         Named chains: { "validate:fast": ["format", "lint"] }

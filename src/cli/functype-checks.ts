@@ -3,13 +3,8 @@ import { relative } from "node:path"
 import { List, Option } from "functype"
 
 import type { CheckResult } from "./commands/doctor"
-import {
-  BASE_PRESET,
-  eslintConfigImports,
-  FUNCTYPE_PRESET,
-  FUNCTYPE_RULE_SOURCES,
-  nearestEslintConfig,
-} from "./eslint-preset"
+import type { LintTool } from "./config"
+import { eslintConfigImports, linterFor, type LinterSetup } from "./eslint-preset"
 import type { FunctypeTarget } from "./functype-target"
 import { installedFunctypeMajor, installedFunctypeTargets, rangeAllowsMajor } from "./functype-target"
 
@@ -28,33 +23,33 @@ export function functypeDeclarations(pkg: DependencyFields): List<Declaration> {
   ]).flatMap(({ field, range }) => range.map((value) => ({ field, range: value })).toList())
 }
 
-const functypeRuleSource = (imports: List<string>): Option<string> =>
-  FUNCTYPE_RULE_SOURCES.find((source) => imports.contains(source))
+const functypeRuleSource = (imports: List<string>, linter: LinterSetup): Option<string> =>
+  linter.ruleSources.find((source) => imports.contains(source))
 
 /** Whether a config loads the base preset and nothing that brings functype rules. */
-export const usesBasePresetOnly = (imports: List<string>): boolean =>
-  imports.contains(BASE_PRESET) && functypeRuleSource(imports).isEmpty
+export const usesBasePresetOnly = (imports: List<string>, linter: LinterSetup): boolean =>
+  imports.contains(linter.base) && functypeRuleSource(imports, linter).isEmpty
 
-async function checkPreset(dir: string): Promise<CheckResult> {
-  return nearestEslintConfig(dir).fold(
+async function checkPreset(dir: string, linter: LinterSetup): Promise<CheckResult> {
+  return linter.nearestConfig(dir).fold(
     () =>
       Promise.resolve<CheckResult>({
         severity: "warning",
-        message: `No eslint.config.* found -- run "ts-builds init" to create one with ${FUNCTYPE_PRESET}`,
+        message: `No ${linter.configNames} found -- run "ts-builds init" to create one with ${linter.functype}`,
       }),
     async (path): Promise<CheckResult> => {
       const name = relative(dir, path)
       const imports = await eslintConfigImports(path)
-      if (usesBasePresetOnly(imports)) {
+      if (usesBasePresetOnly(imports, linter)) {
         return {
           severity: "error",
           message:
-            `${name} imports ${BASE_PRESET}, which has no functype rules, but package.json declares functype. ` +
-            `Fix: import "${FUNCTYPE_PRESET}" instead`,
+            `${name} imports ${linter.base}, which has no functype rules, but package.json declares functype. ` +
+            `Fix: import "${linter.functype}" instead`,
         }
       }
-      return functypeRuleSource(imports).fold<CheckResult>(
-        () => ({ severity: "info", message: `${name} does not use the ${BASE_PRESET} base preset` }),
+      return functypeRuleSource(imports, linter).fold<CheckResult>(
+        () => ({ severity: "info", message: `${name} does not use the ${linter.base} base preset` }),
         (source) => ({ severity: "info", message: `${name} uses ${source}` }),
       )
     },
@@ -104,9 +99,15 @@ function checkMajor(dir: string, { field, range }: Declaration, targets: List<Fu
 }
 
 /** Doctor's functype checks. Empty for a package that doesn't declare functype. */
-export async function checkFunctype(dir: string, pkg: DependencyFields): Promise<List<CheckResult>> {
+export async function checkFunctype(
+  dir: string,
+  pkg: DependencyFields,
+  tool: LintTool = "eslint",
+): Promise<List<CheckResult>> {
   const declarations = functypeDeclarations(pkg)
   if (declarations.isEmpty) return List.empty<CheckResult>()
   const targets = installedFunctypeTargets(dir)
-  return List([await checkPreset(dir)]).concat(declarations.map((declaration) => checkMajor(dir, declaration, targets)))
+  return List([await checkPreset(dir, linterFor(tool))]).concat(
+    declarations.map((declaration) => checkMajor(dir, declaration, targets)),
+  )
 }

@@ -7,7 +7,7 @@ import type { ESLint } from "eslint"
 import { List, Map, Option, Set, Try } from "functype"
 import { Fs } from "functype-os"
 
-import { loadConfig, type ResolvedConfig, targetDir } from "../config"
+import { formatToolProblem, lintToolProblem, loadConfig, type ResolvedConfig, targetDir } from "../config"
 import {
   buildLintReport,
   fatalLintReport,
@@ -16,6 +16,15 @@ import {
   readPackageName,
   writeLintReport,
 } from "../lint-report"
+import {
+  formatResults,
+  nearestOxcConfig,
+  notInstalled,
+  oxcScript,
+  readOxlintOutput,
+  runScript,
+  toEslintResults,
+} from "../oxc"
 import { runCommand } from "../process"
 import { reportLintTelemetry } from "../telemetry"
 
@@ -237,7 +246,76 @@ export function prettierFormatArgs(
 }
 
 export async function runFormat(check = false): Promise<number> {
-  return runCommand("prettier", prettierFormatArgs(check))
+  const { format } = loadConfig()
+  return formatToolProblem(format).fold(
+    () => (format.tool === "oxfmt" ? runOxfmt(check) : runCommand("prettier", prettierFormatArgs(check))),
+    (problem) => {
+      console.error(problem)
+      return Promise.resolve(2)
+    },
+  )
+}
+
+const OUR_PRETTIER_CONFIG = "ts-builds/prettier"
+
+/** The nearest Prettier config, when it's the project's own and not ts-builds'. oxfmt doesn't read either. */
+export function ownPrettierConfig(startDir: string = targetDir): Option<string> {
+  return ancestorDirs(startDir)
+    .find((dir) => hasPrettierConfigFile(dir) || packageJsonDeclaresPrettier(dir))
+    .map((dir) => {
+      const file = PRETTIER_CONFIG_FILES.map((name) => join(dir, name)).find((path) => Fs.existsSync(path))
+      return file.getOrElse(() => join(dir, "package.json"))
+    })
+    .filter(
+      (path) =>
+        !Fs.readFileSync(path)
+          .toOption()
+          .exists((content) => content.includes(OUR_PRETTIER_CONFIG)),
+    )
+}
+
+/** ts-builds' `oxfmt-config.json`, the same style as its Prettier config. */
+export function bundledOxfmtConfigPath(): string {
+  return fileURLToPath(new URL("../oxfmt-config.json", import.meta.url))
+}
+
+/**
+ * oxfmt CLI args: the same ignore files as Prettier, and ts-builds' style when the project has no oxfmt config.
+ * That style leaves TOML alone, as Prettier does. A project's own config decides for itself.
+ * Not quoted, because oxfmt runs without a shell.
+ */
+export function oxfmtArgs(check: boolean, config: Option<string>, ignores: List<string>): ReadonlyArray<string> {
+  return List([check ? "--check" : "--write", "."])
+    .concat(ignores.flatMap((path) => List(["--ignore-path", path])))
+    .concat(config.map((path) => List(["-c", path, "!**/*.toml"])).getOrElse(() => List.empty<string>()))
+    .toArray()
+}
+
+async function runOxfmt(check: boolean): Promise<number> {
+  const script = oxcScript("oxfmt")
+  if (script.isNone()) {
+    console.error(notInstalled("oxfmt"))
+    return 2
+  }
+  const hasConfig = nearestOxcConfig("oxfmt").isSome()
+  const prettierConfig = hasConfig ? Option.none<string>() : ownPrettierConfig()
+  if (prettierConfig.isSome()) {
+    // Formatting with ts-builds' style would silently drop the project's.
+    prettierConfig.forEach((path) =>
+      console.error(
+        `✗ oxfmt doesn't read ${path}. Run "npx oxfmt --migrate prettier" to turn it into an oxfmt config.`,
+      ),
+    )
+    return 2
+  }
+  const ignores = List([bundledPrettierIgnorePath(), workspacePrettierIgnorePath(), Option(".prettierignore")])
+    .flatMap((path) => path.toList())
+    .filter((path) => existsSync(resolve(targetDir, path)))
+  const config = hasConfig ? Option.none<string>() : Option(bundledOxfmtConfigPath())
+  return script.fold(
+    () => Promise.resolve(2),
+    async (path) => (await runScript(path, oxfmtArgs(check, config, ignores), false)).code,
+  )
 }
 
 /**
@@ -318,7 +396,7 @@ const notInTsconfig = (result: { messages: ReadonlyArray<{ fatal?: boolean; mess
 export async function runLint(check = false): Promise<number> {
   const config = loadConfig()
   const fix = !check
-  const invalidLimit = maxWarningsProblem(config.lint.maxWarnings)
+  const invalidLimit = lintToolProblem(config.lint).orElse(() => maxWarningsProblem(config.lint.maxWarnings))
   if (invalidLimit.isSome()) {
     console.error(invalidLimit.getOrElse(() => ""))
     // The project path never writes a sidecar; the bundled one must replace any old report.
@@ -336,7 +414,9 @@ export async function runLint(check = false): Promise<number> {
   }
 
   const pkg = readPackageName(targetDir)
-  const linted = await Try.fromPromise(lintWithNodeApi(config, fix, pkg))
+  const linted = await Try.fromPromise(
+    config.lint.tool === "oxlint" ? lintWithOxlint(config, fix, pkg) : lintWithNodeApi(config, fix, pkg),
+  )
   return linted.fold(
     async (err) => {
       console.error(err.message)
@@ -344,7 +424,9 @@ export async function runLint(check = false): Promise<number> {
       return 2
     },
     (report) => {
-      warningLimitMessage(report, config.lint.maxWarnings).forEach((message) => console.error(message))
+      warningLimitMessage(report, config.lint.maxWarnings, config.lint.tool).forEach((message) =>
+        console.error(message),
+      )
       return Promise.resolve(lintExitCode(report, config.lint.maxWarnings))
     },
   )
@@ -373,12 +455,36 @@ export function lintExitCode(
 export function warningLimitMessage(
   report: Pick<LintReport, "errorCount" | "warningCount">,
   maxWarnings: Option<number>,
+  tool: ResolvedConfig["lint"]["tool"] = "eslint",
 ): Option<string> {
   return maxWarnings
     .filter((max) => report.errorCount === 0 && report.warningCount > max)
     .map(
-      (max) => `✗ ESLint found too many warnings (maximum: ${max}): ${report.warningCount}. Set by lint.maxWarnings.`,
+      (max) =>
+        `✗ ${tool === "oxlint" ? "Oxlint" : "ESLint"} found too many warnings (maximum: ${max}): ${report.warningCount}. Set by lint.maxWarnings.`,
     )
+}
+
+/**
+ * Lints with the project's Oxlint, writes the sidecar and prints. A throw is fatal, as with ESLint: an Oxlint that
+ * can't start, or that finds no files, must not pass. It sends no telemetry.
+ */
+async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string): Promise<LintReport> {
+  const script = oxcScript("oxlint").orThrow(new Error(notInstalled("oxlint")))
+  nearestOxcConfig("oxlint").orThrow(
+    new Error(
+      // Without a config Oxlint runs its own defaults, so lint would pass with none of the preset's rules on.
+      '✗ No Oxlint config found. Create oxlint.config.ts with: export { default } from "ts-builds/oxlint-functype"',
+    ),
+  )
+  const args = ["-f", "json", ...(fix ? ["--fix"] : []), ...lintTargets(config, targetDir)]
+  const { stdout } = await runScript(script, args, true)
+  const output = readOxlintOutput(stdout).orThrow((error) => error)
+  const results = toEslintResults(output)
+  const report = { ...buildLintReport(results, fix, pkg), fileCount: output.number_of_files }
+  await writeLintReport(report, targetDir)
+  void (await Try.fromPromise(writeAll(process.stdout, formatResults(results))))
+  return report
 }
 
 /** Lints through ESLint's Node API, writes the sidecar, prints, and sends telemetry. A throw is fatal. */

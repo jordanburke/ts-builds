@@ -49,7 +49,17 @@ export interface CommandDef {
   cwd?: string
 }
 
+export type LintTool = "eslint" | "oxlint"
+export type FormatTool = "prettier" | "oxfmt"
+
+export interface FormatConfig {
+  /** What formats: `prettier` (default) or `oxfmt`, which you install yourself. */
+  tool?: FormatTool
+}
+
 export interface LintConfig {
+  /** What lints: `eslint` (default) or `oxlint`, which you install yourself and which needs TypeScript 7.1. */
+  tool?: LintTool
   useProjectEslint?: boolean
   /** Lint `testDir` as well as `srcDir`, when it exists. Off by default; a later major turns it on. */
   includeTests?: boolean
@@ -74,6 +84,7 @@ export interface TsBuildsConfig {
   testDir?: string
   buildMode?: BuildMode
   lint?: LintConfig
+  format?: FormatConfig
   size?: SizeConfig
   changelog?: ChangelogConfig
   commands?: Record<string, string | CommandDef>
@@ -85,7 +96,8 @@ export interface ResolvedConfig {
   srcDir: string
   testDir: string
   buildMode: BuildMode
-  lint: { useProjectEslint: boolean; includeTests: boolean; maxWarnings: Option<number> }
+  lint: { tool: LintTool; useProjectEslint: boolean; includeTests: boolean; maxWarnings: Option<number> }
+  format: { tool: FormatTool }
   size: SizeConfig
   changelog: ChangelogConfig
   commands: Record<string, CommandDef>
@@ -169,6 +181,22 @@ export function ciProblems(
     })
 }
 
+/** A `tool` ts-builds doesn't know, or one that conflicts. The config is JSON, so the types aren't a guarantee. */
+export function lintToolProblem(lint: { readonly tool: string; readonly useProjectEslint: boolean }): Option<string> {
+  if (lint.tool !== "eslint" && lint.tool !== "oxlint") {
+    return Option(`✗ lint.tool in ts-builds.config.json must be "eslint" or "oxlint", not ${JSON.stringify(lint.tool)}`)
+  }
+  return lint.tool === "oxlint" && lint.useProjectEslint
+    ? Option('✗ ts-builds.config.json sets both lint.tool "oxlint" and lint.useProjectEslint. Remove one.')
+    : Option.none<string>()
+}
+
+export function formatToolProblem(format: { readonly tool: string }): Option<string> {
+  return format.tool === "prettier" || format.tool === "oxfmt"
+    ? Option.none<string>()
+    : Option(`✗ format.tool in ts-builds.config.json must be "prettier" or "oxfmt", not ${JSON.stringify(format.tool)}`)
+}
+
 function readUserConfig(configPath: string): TsBuildsConfig {
   if (!existsSync(configPath)) return {}
   return Try(() => JSON.parse(readFileSync(configPath, "utf-8")) as TsBuildsConfig).fold(
@@ -210,10 +238,12 @@ export function loadConfig(): ResolvedConfig {
     testDir: userConfig.testDir ?? "./test",
     buildMode: userConfig.buildMode ?? "tsdown",
     lint: {
+      tool: userConfig.lint?.tool ?? "eslint",
       useProjectEslint: userConfig.lint?.useProjectEslint ?? false,
       includeTests: userConfig.lint?.includeTests ?? false,
       maxWarnings: Option(userConfig.lint?.maxWarnings),
     },
+    format: { tool: userConfig.format?.tool ?? "prettier" },
     size: userConfig.size ?? {},
     changelog: userConfig.changelog ?? {},
     commands,

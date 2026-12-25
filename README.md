@@ -178,6 +178,56 @@ This tells ts-builds to use your project's ESLint installation instead of the bu
 - With `lint.useProjectEslint`, it is passed to your ESLint as `--max-warnings`.
 - A value that isn't a whole number of 0 or more stops `lint` with exit code 2 before anything is linted. On the bundled path it writes a `fatal` report, as a crash does, so an older passing report can't pass `lint:summary`.
 
+### Oxlint and oxfmt (opt-in)
+
+[Oxlint and oxfmt](https://oxc.rs) replace ESLint and Prettier, much faster. Each is its own switch, so you can take one without the other:
+
+```json
+{
+  "lint": { "tool": "oxlint", "maxWarnings": 0 },
+  "format": { "tool": "oxfmt" }
+}
+```
+
+You install them, because they're large and only projects that opt in need them:
+
+```bash
+pnpm add -D oxfmt
+pnpm add -D oxlint oxlint-tsgolint typescript@^6.0.3 "@typescript/native@npm:typescript@^7.1.2"
+```
+
+`@typescript/native` is TypeScript 7.1, which the functype rules get their types from. It also provides `tsc`, so `ts-builds typecheck` runs TypeScript 7.1 from then on. Keep `typescript` 6 beside it: without it, pnpm gives typescript-eslint version 7, and ESLint no longer loads. Oxlint's JS plugins, which run the functype rules, are in alpha, and oxfmt is before 1.0, so pin both.
+
+**Lint.** Create `oxlint.config.ts`, or run `ts-builds init` once `lint.tool` is set:
+
+```typescript
+export { default } from "ts-builds/oxlint-functype"
+```
+
+| Preset                      | Same rules as               |
+| --------------------------- | --------------------------- |
+| `ts-builds/oxlint-functype` | `ts-builds/eslint-functype` |
+| `ts-builds/oxlint-fp`       | `ts-builds/eslint-fp`       |
+| `ts-builds/oxlint`          | `ts-builds/eslint`          |
+
+To change a rule, spread the preset. Oxlint's `extends` doesn't carry over all of it:
+
+```typescript
+import functype from "ts-builds/oxlint-functype"
+
+export default { ...functype, rules: { ...functype.rules, "functype/prefer-option": "off" } }
+```
+
+- **Move your own ESLint settings over.** Oxlint doesn't read `eslint.config.*`. Put ignored paths in `ignorePatterns: [...functype.ignorePatterns, "src/generated/**"]`, and per-folder rules in `overrides`.
+- **Same rules, some new names.** `@typescript-eslint/x` is `typescript/x`, except `no-unused-vars`, `no-unused-expressions` and `no-array-constructor`, which have no prefix. `eslint-disable` comments keep working, old names included.
+- **Oxlint has its own implementation of most rules,** so it can report a little more or less than ESLint. Run both once when you switch.
+- **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
+- `lint.includeTests`, `lint.maxWarnings` and `lint:summary` work as with ESLint. Lint telemetry isn't sent, and the lint report doesn't count silenced or fixable findings.
+- **Stay on ESLint** if you use plugins of your own or `ts-builds/eslint-boundaries`. Neither has been tried in Oxlint.
+- `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
+
+**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. It leaves TOML alone, as Prettier does. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
+
 ### For SPAs/React Apps (Vite)
 
 Use Vite instead of tsdown for SPA builds:
