@@ -20,6 +20,8 @@ conventional commits via `ts-builds changelog`.
 - **`format` with oxfmt reads `package.json` before other Prettier configs, as Prettier does.** It missed
   a custom `prettier` key in `package.json` behind a `.prettierrc` that names `ts-builds/prettier`, and
   formatted over that style instead of stopping.
+- **`format` ignores a falsy `prettier` key, such as `"prettier": false`, as Prettier does.** A project with no
+  other Prettier config now gets ts-builds' style, not Prettier's defaults.
 
 ## 5.1.0 (2026-12-25)
 
