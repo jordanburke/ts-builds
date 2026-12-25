@@ -263,7 +263,16 @@ const ONLY_OURS = [
   /^(["']?)ts-builds\/prettier\1$/,
   /^export \{ default \} from (["'])ts-builds\/prettier\1;?$/,
   /^(?:export default|module\.exports =) (["'])ts-builds\/prettier\1;?$/,
+  /^module\.exports = require\((["'])ts-builds\/prettier\1\);?$/,
+  /^import (\w+) from (["'])ts-builds\/prettier\2;?\s+export default \1;?$/,
 ]
+
+/** A config without its block comments and its whole-line `//` and `#` comments. */
+const withoutComments = (content: string): string =>
+  content
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*(?:\/\/|#).*$/gm, "")
+    .trim()
 
 /** True when the config is ts-builds' style as it is. One that extends it has settings of its own. */
 function isOurPrettierConfig(path: string): boolean {
@@ -274,7 +283,7 @@ function isOurPrettierConfig(path: string): boolean {
         ? Try(() => (JSON.parse(content) as { prettier?: unknown }).prettier === OUR_PRETTIER_CONFIG).getOrElse(
             () => false,
           )
-        : ONLY_OURS.some((pattern) => pattern.test(content.trim())),
+        : ONLY_OURS.some((pattern) => pattern.test(withoutComments(content))),
     )
 }
 
@@ -438,11 +447,11 @@ export async function runLint(check = false): Promise<number> {
       await writeLintReport(fatalLintReport(fix, pkg), targetDir)
       return 2
     },
-    (report) => {
+    ({ report, toolCode }) => {
       warningLimitMessage(report, config.lint.maxWarnings, config.lint.tool).forEach((message) =>
         console.error(message),
       )
-      return Promise.resolve(lintExitCode(report, config.lint.maxWarnings))
+      return Promise.resolve(Math.max(toolCode, lintExitCode(report, config.lint.maxWarnings)))
     },
   )
 }
@@ -456,6 +465,9 @@ export function maxWarningsProblem(maxWarnings: Option<number>): Option<string> 
         `✗ lint.maxWarnings in ts-builds.config.json must be a whole number of 0 or more, not ${JSON.stringify(max)}`,
     )
 }
+
+/** A finished lint. `toolCode` is 1 when the linter itself failed the run, for a reason the report may not show. */
+type Linted = { readonly report: LintReport; readonly toolCode: 0 | 1 }
 
 /** 1 for any error, or for more warnings than `lint.maxWarnings` allows; 0 otherwise. */
 export function lintExitCode(
@@ -482,9 +494,10 @@ export function warningLimitMessage(
 
 /**
  * Lints with the project's Oxlint, writes the sidecar and prints. A throw is fatal, as with ESLint: an Oxlint that
- * can't start, or that finds no files, must not pass. It sends no telemetry.
+ * can't start, or that finds no files, must not pass. It sends no telemetry. The exit code is Oxlint's own, which is
+ * also 1 for warnings alone when the project's Oxlint config limits them.
  */
-async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string): Promise<LintReport> {
+async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
   const script = oxcScript("oxlint").orThrow(new Error(notInstalled("oxlint")))
   nearestOxcConfig("oxlint").orThrow(
     new Error(
@@ -497,14 +510,17 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
   const output = readOxlintOutput(stdout).orThrow((error) => error)
   const results = toEslintResults(output)
   const report = { ...buildLintReport(results, fix, pkg), fileCount: output.number_of_files }
-  invariant(code === 0 || report.errorCount > 0, `✗ Oxlint exited with code ${code} and reported no errors`)
+  invariant(code === 0 || results.length > 0, `✗ Oxlint exited with code ${code} and reported nothing`)
   await writeLintReport(report, targetDir)
   void (await Try.fromPromise(writeAll(process.stdout, formatResults(results))))
-  return report
+  if (code !== 0 && report.errorCount === 0) {
+    console.error(`✗ Oxlint found more warnings than its own config allows: ${report.warningCount}.`)
+  }
+  return { report, toolCode: code === 0 ? 0 : 1 }
 }
 
 /** Lints through ESLint's Node API, writes the sidecar, prints, and sends telemetry. A throw is fatal. */
-async function lintWithNodeApi(config: ResolvedConfig, fix: boolean, pkg: string): Promise<LintReport> {
+async function lintWithNodeApi(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
   const { ESLint } = await import("eslint")
   const eslint = new ESLint({ fix, cwd: targetDir })
   const startedAt = performance.now()
@@ -532,7 +548,7 @@ async function lintWithNodeApi(config: ResolvedConfig, fix: boolean, pkg: string
     dir: targetDir,
     configFor: () => (firstFile === undefined ? Promise.resolve(undefined) : eslint.calculateConfigForFile(firstFile)),
   })
-  return report
+  return { report, toolCode: 0 }
 }
 
 async function printLintResults(
