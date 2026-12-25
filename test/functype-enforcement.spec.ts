@@ -184,6 +184,21 @@ describe("ts-builds doctor: preset check", () => {
     expect(run(["doctor"]).status).toBe(0)
   })
 
+  it.each(["shared.mjs", "shared.ts", "shared/index.js"])("follows an extensionless import to %s", (file) => {
+    writePackage({ dependencies: { functype: "^2.6.0" } })
+    write("eslint.config.ts", `import base from "ts-builds/eslint"\nimport shared from "./shared"\n`)
+    write(file, FUNCTYPE)
+    expect(run(["doctor"]).status).toBe(0)
+  })
+
+  it("passes the base preset with eslint-plugin-functype added by hand", () => {
+    writePackage({ dependencies: { functype: "^2.6.0" } })
+    write("eslint.config.mjs", `import functype from "eslint-plugin-functype"\n${BASE}`)
+    const { status, output } = run(["doctor"])
+    expect(output).toContain("+ eslint.config.mjs uses eslint-plugin-functype")
+    expect(status).toBe(0)
+  })
+
   it("checks the root config ESLint uses for a workspace package", () => {
     write("pnpm-workspace.yaml", "packages:\n  - packages/*\n")
     write("eslint.config.mjs", BASE)

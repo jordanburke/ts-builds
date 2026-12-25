@@ -497,7 +497,7 @@ Its rules are type-aware, so every linted file has to be in a `tsconfig.json`.
 
 `ts-builds doctor` exits 1 when a package has `functype` in `dependencies` or `peerDependencies` and either:
 
-- its ESLint config imports `ts-builds/eslint` and never `ts-builds/eslint-functype`. Nothing else reports this: the base preset passes code that breaks every functype rule.
+- its ESLint config imports `ts-builds/eslint` and neither `ts-builds/eslint-functype` nor `eslint-plugin-functype`. Nothing else reports this: the base preset passes code that breaks every functype rule.
 - the installed ts-builds or eslint-plugin-functype targets another functype major. Use ts-builds 5 with functype 2, and ts-builds 4.8 with functype 1.
 
 `ts-builds/eslint-functype` uses eslint-plugin-functype 2.200's `recommended` preset, for functype 2.0, where every functype rule it turns on is an error: mutable array types (`prefer-list`), in-place array changes (`no-array-mutation`), nullable and throwing APIs (`prefer-option`, `prefer-either`, `prefer-try`), unsafe unwraps (`no-get-unsafe`) and dropped results (`no-floating-io`, `no-floating-result`). To turn a rule off, set it to `"off"` in a block after the preset. Projects still on functype 1.x stay on ts-builds 4.8.

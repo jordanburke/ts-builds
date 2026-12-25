@@ -6,8 +6,13 @@ import { List, Option } from "functype"
 export const BASE_PRESET = "ts-builds/eslint"
 export const FUNCTYPE_PRESET = "ts-builds/eslint-functype"
 
+/** The modules that bring functype rules: the preset, or the plugin a config sets up by hand. */
+export const FUNCTYPE_RULE_SOURCES = List([FUNCTYPE_PRESET, "eslint-plugin-functype"])
+
+const EXTENSIONS = List(["js", "mjs", "cjs", "ts", "mts", "cts"])
+
 /** ESLint's flat config filenames, in the order ESLint looks for them. */
-const CONFIG_NAMES = List(["js", "mjs", "cjs", "ts", "mts", "cts"]).map((ext) => `eslint.config.${ext}`)
+const CONFIG_NAMES = EXTENSIONS.map((ext) => `eslint.config.${ext}`)
 
 /** The config `init` writes when a project has none. */
 export const FUNCTYPE_CONFIG_SOURCE = `import functypeConfig from "${FUNCTYPE_PRESET}"
@@ -24,6 +29,13 @@ export function nearestEslintConfig(dir: string): Option<string> {
     .find(isFile)
     .fold(() => (parent === dir ? Option.none<string>() : nearestEslintConfig(parent)), Option)
 }
+
+/** The file a relative import names: as written, with an extension added, or a directory's index file. */
+const resolveLocal = (path: string): Option<string> =>
+  List([path])
+    .concat(EXTENSIONS.map((ext) => `${path}.${ext}`))
+    .concat(EXTENSIONS.map((ext) => join(path, `index.${ext}`)))
+    .find(isFile)
 
 /**
  * Every module `configPath` imports, following relative imports into the project's own files, so a
@@ -43,8 +55,8 @@ export async function eslintConfigImports(configPath: string): Promise<List<stri
     const imports = importsOf(path)
     return imports
       .filter((name) => name.startsWith("."))
-      .map((name) => resolve(dirname(path), name))
-      .filter((file) => !visited.contains(file) && isFile(file))
+      .flatMap((name) => resolveLocal(resolve(dirname(path), name)).toList())
+      .filter((file) => !visited.contains(file))
       .foldLeft(imports)((found, file) => found.concat(collect(file, visited)))
   }
 

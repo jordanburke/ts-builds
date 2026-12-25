@@ -3,7 +3,13 @@ import { relative } from "node:path"
 import { List, Option } from "functype"
 
 import type { CheckResult } from "./commands/doctor"
-import { BASE_PRESET, eslintConfigImports, FUNCTYPE_PRESET, nearestEslintConfig } from "./eslint-preset"
+import {
+  BASE_PRESET,
+  eslintConfigImports,
+  FUNCTYPE_PRESET,
+  FUNCTYPE_RULE_SOURCES,
+  nearestEslintConfig,
+} from "./eslint-preset"
 import type { FunctypeTarget } from "./functype-target"
 import { installedFunctypeMajor, installedFunctypeTargets, rangeAllowsMajor } from "./functype-target"
 
@@ -22,9 +28,12 @@ export function functypeDeclarations(pkg: DependencyFields): List<Declaration> {
   ]).flatMap(({ field, range }) => range.map((value) => ({ field, range: value })).toList())
 }
 
-/** Whether a config loads the base preset and never the functype one. */
+const functypeRuleSource = (imports: List<string>): Option<string> =>
+  FUNCTYPE_RULE_SOURCES.find((source) => imports.contains(source))
+
+/** Whether a config loads the base preset and nothing that brings functype rules. */
 export const usesBasePresetOnly = (imports: List<string>): boolean =>
-  imports.contains(BASE_PRESET) && !imports.contains(FUNCTYPE_PRESET)
+  imports.contains(BASE_PRESET) && functypeRuleSource(imports).isEmpty
 
 async function checkPreset(dir: string): Promise<CheckResult> {
   return nearestEslintConfig(dir).fold(
@@ -44,9 +53,10 @@ async function checkPreset(dir: string): Promise<CheckResult> {
             `Fix: import "${FUNCTYPE_PRESET}" instead`,
         }
       }
-      return imports.contains(FUNCTYPE_PRESET)
-        ? { severity: "info", message: `${name} uses ${FUNCTYPE_PRESET}` }
-        : { severity: "info", message: `${name} does not use the ${BASE_PRESET} base preset` }
+      return functypeRuleSource(imports).fold<CheckResult>(
+        () => ({ severity: "info", message: `${name} does not use the ${BASE_PRESET} base preset` }),
+        (source) => ({ severity: "info", message: `${name} uses ${source}` }),
+      )
     },
   )
 }

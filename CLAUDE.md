@@ -288,9 +288,9 @@ project's own only up to the workspace root.
 `dependencies` or `peerDependencies`. Both are errors:
 
 - **Preset** (`src/cli/eslint-preset.ts`): the nearest `eslint.config.*`, looking up as ESLint does,
-  imports the base preset and never the functype one. Imports come from TypeScript's
+  imports the base preset and neither the functype one nor `eslint-plugin-functype`. Imports come from TypeScript's
   `preProcessFile`, not a regex, so a preset named in a comment doesn't count, and relative imports
-  are followed. `ts-builds/eslint-fp` alone is not reported.
+  are followed, with or without an extension. `ts-builds/eslint-fp` alone is not reported.
 - **Major** (`src/cli/functype-target.ts`): the declared range must allow the major each installed
   tool targets. ts-builds' target is its own `functype` dependency. eslint-plugin-functype declares
   none, so its version decides: below 2.200 is functype 1. A new plugin line for functype 3 needs a
