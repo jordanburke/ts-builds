@@ -23,7 +23,7 @@ USAGE:
   npx ts-builds [command]
 
 SETUP COMMANDS:
-  init      Initialize project with pnpm-workspace.yaml hoist patterns (default)
+  init      Initialize project: pnpm-workspace.yaml hoist patterns, functype eslint.config.mjs (default)
   config    Create ts-builds.config.json (use --force to overwrite)
   info      Show bundled packages you don't need to install
   cleanup   Remove redundant dependencies from package.json
@@ -49,7 +49,7 @@ SCRIPT COMMANDS:
 
 ANALYSIS COMMANDS:
   size          Report bundle sizes (use --save to update baseline)
-  doctor        Check package health + pnpm 11 readiness (--fix migrates to pnpm-workspace.yaml)
+  doctor        Check package health, functype lint setup + pnpm 11 readiness (--fix migrates to pnpm-workspace.yaml)
   depcruise     Check architecture purity and import cycles (preview) [architecture file]
   changelog     Generate changelog from conventional commits
 
@@ -59,6 +59,7 @@ CONFIGURATION:
   Basic:
   {
     "srcDir": "./src",
+    "lint": { "maxWarnings": 0 },
     "validateChain": ["format", "lint", "typecheck", "test", "build"]
   }
 

@@ -156,7 +156,7 @@ Testing with coverage and multiple reporters
 
 ### eslint.config.js
 
-Flat config with TypeScript, Prettier, and import sorting
+`ts-builds/eslint-functype`: TypeScript, Prettier, import sorting and the functype rules
 
 ### package.json
 

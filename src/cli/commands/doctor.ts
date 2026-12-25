@@ -4,6 +4,7 @@ import { List, Option } from "functype"
 import { Fs } from "functype-os"
 
 import { targetDir } from "../config"
+import { checkFunctype } from "../functype-checks"
 import { detectPnpm11Issues, migratePnpm11 } from "../pnpm11"
 
 export type Severity = "error" | "warning" | "info"
@@ -25,6 +26,7 @@ interface PackageJson {
   bin?: string | Record<string, string>
   exports?: Record<string, unknown>
   files?: ReadonlyArray<string>
+  dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   [key: string]: unknown
 }
@@ -211,15 +213,15 @@ function applyPnpm11Migration(): number {
   return migration.errors
 }
 
-export function runDoctor(fix = false): number {
+export async function runDoctor(fix = false): Promise<number> {
   const packageJsonPath = join(targetDir, "package.json")
 
   return Fs.readFileSync(packageJsonPath).fold(
     () => {
       console.error("No package.json found in current directory")
-      return 1
+      return Promise.resolve(1)
     },
-    (content) => {
+    async (content) => {
       const pkg: PackageJson = JSON.parse(content)
 
       console.log("\nts-builds doctor\n")
@@ -231,6 +233,7 @@ export function runDoctor(fix = false): number {
         { name: "Files", results: checkFiles(pkg) },
         { name: "Declarations", results: checkDeclarations("dist") },
         { name: "Peer dependencies", results: checkPeerDeps(pkg) },
+        { name: "functype", results: await checkFunctype(targetDir, pkg) },
         { name: "pnpm 11 readiness", results: detectPnpm11Issues() },
       ])
 

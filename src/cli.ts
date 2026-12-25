@@ -95,7 +95,7 @@ switch (command) {
     process.exit(runSize(process.argv.slice(3)))
     break
   case "doctor":
-    process.exit(runDoctor(subCommand === "--fix"))
+    process.exit(await runDoctor(subCommand === "--fix"))
     break
   case "depcruise":
     process.exit(await runDepcruiseCommand(subCommand))
@@ -105,7 +105,7 @@ switch (command) {
     break
 
   case "init":
-    init()
+    await init()
     break
   case "config":
     createConfig(process.argv.includes("--force") || process.argv.includes("-f"))

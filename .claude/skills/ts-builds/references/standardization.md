@@ -14,8 +14,9 @@ The fastest way to standardize a project is using the ts-builds CLI:
 # Install ts-builds (bundles all tooling)
 pnpm add -D ts-builds tsdown
 
-# Initialize (creates pnpm-workspace.yaml with hoist patterns)
+# Initialize (creates pnpm-workspace.yaml, and a functype eslint.config.mjs if there is no ESLint config)
 npx ts-builds init
+npx ts-builds config
 
 # Remove redundant dependencies
 npx ts-builds cleanup
@@ -236,6 +237,19 @@ Most Jest tests work with minimal changes. Main differences:
 - Some advanced mocking APIs may differ
 
 ### Step 6: Create ESLint Configuration
+
+**Use the functype preset** (`ts-builds init` writes this when there is no ESLint config):
+
+```javascript
+// eslint.config.mjs
+import functypeConfig from "ts-builds/eslint-functype"
+
+export default [...functypeConfig]
+```
+
+Pair it with `"lint": { "maxWarnings": 0 }` in `ts-builds.config.json`, which `ts-builds config` writes. The preset is type-aware, so every linted file has to be in a `tsconfig.json`. `ts-builds/eslint` is the base with no functype rules: use it only to opt out, in a project that doesn't use functype. `ts-builds doctor` fails when `functype` is a dependency and the config imports only `ts-builds/eslint`, or when the installed ts-builds targets another functype major (ts-builds 5 for functype 2, 4.8 for functype 1).
+
+Without ts-builds, the base config by hand looks like this. It has no functype rules.
 
 Create `eslint.config.js` (flat config format, works with `"type": "module"` in package.json):
 

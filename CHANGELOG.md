@@ -6,6 +6,23 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+### Added
+
+- **`ts-builds init` writes `eslint.config.mjs`** with `ts-builds/eslint-functype` when the project has
+  no ESLint config. An existing config is never edited. If it uses `ts-builds/eslint` while `functype`
+  is a dependency, `init` says so. To opt out of functype, import `ts-builds/eslint` instead.
+- **`ts-builds doctor` checks the functype lint setup** when `functype` is in `dependencies` or
+  `peerDependencies`. `ts-builds/eslint` has no functype rules and reports nothing about it, so a
+  functype project on that preset looked clean.
+
+### Changed
+
+- **`ts-builds doctor` exits 1** in two new cases. If the ESLint config imports only `ts-builds/eslint`,
+  import `ts-builds/eslint-functype`. If the installed lint rules target another functype major, use
+  ts-builds 5 for functype 2 and `^4.8.1` for functype 1.
+- **`ts-builds config` writes `"lint": { "maxWarnings": 0 }`.** Remove it to let warnings pass.
+- The docs lead with `ts-builds/eslint-functype`. The presets themselves are unchanged.
+
 ## 5.0.0 (2026-11-22)
 
 ### ⚠ Breaking changes

@@ -127,7 +127,7 @@ This package includes a CLI for initializing projects and managing dependencies.
 ### Commands
 
 ```bash
-npx ts-builds          # init (default) - create pnpm-workspace.yaml
+npx ts-builds          # init (default) - create pnpm-workspace.yaml, and eslint.config.mjs if missing
 npx ts-builds help     # show help and usage
 npx ts-builds info     # list bundled packages
 npx ts-builds cleanup  # remove redundant deps from package.json
@@ -276,6 +276,29 @@ pnpm 11 secure defaults are intentionally left ON:
 - `strictDepBuilds` (true) — installs fail on un-approved dependency build
   scripts. Approve specific packages via an `allowBuilds` map in
   `pnpm-workspace.yaml`; do not disable the protection globally.
+
+### functype enforcement
+
+`ts-builds/eslint` keeps its meaning (the base, no functype rules), so the default moved instead:
+`init` scaffolds `eslint.config.mjs` with `ts-builds/eslint-functype`, and `config` writes
+`lint.maxWarnings: 0`. `init` never edits an existing config. It counts one above it as the
+project's own only up to the workspace root.
+
+`doctor` has two checks (`src/cli/functype-checks.ts`), run only when `functype` is in
+`dependencies` or `peerDependencies`. Both are errors:
+
+- **Preset** (`src/cli/eslint-preset.ts`): the nearest `eslint.config.*`, looking up as ESLint does,
+  imports the base preset and never the functype one. Imports come from TypeScript's
+  `preProcessFile`, not a regex, so a preset named in a comment doesn't count, and relative imports
+  are followed. `ts-builds/eslint-fp` alone is not reported.
+- **Major** (`src/cli/functype-target.ts`): the declared range must allow the major each installed
+  tool targets. ts-builds' target is its own `functype` dependency. eslint-plugin-functype declares
+  none, so its version decides: below 2.200 is functype 1. A new plugin line for functype 3 needs a
+  line there and in `TS_BUILDS_FOR_FUNCTYPE`. Both tools are checked because ts-builds 4.7's
+  `^2.127.0` range also accepts the functype 2 plugin. A range that can't say (`*`, `catalog:`,
+  `workspace:`) falls back to the installed functype, and with nothing to compare it warns.
+
+### pnpm 11 checks
 
 `ts-builds doctor` reports pnpm 11 readiness: it flags `public-hoist-pattern[]`
 lines in `.npmrc` and a `package.json` `pnpm` field (both ignored by pnpm 11).
