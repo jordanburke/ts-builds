@@ -1,0 +1,207 @@
+import { spawnSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+
+import type { LintReport } from "../../src/cli/lint-report"
+
+/** Runs the built CLI, with the real Oxlint and oxfmt, in a project that has installed them. */
+const root = join(__dirname, "..", "..")
+const cli = join(root, "dist", "cli.js")
+const state = { dir: "" }
+
+beforeEach(() => {
+  state.dir = mkdtempSync(join(tmpdir(), "ts-builds-oxc-"))
+  write("package.json", JSON.stringify({ name: "fixture", type: "module" }))
+})
+afterEach(() => rmSync(state.dir, { recursive: true, force: true }))
+
+function write(path: string, content: string): void {
+  const file = join(state.dir, path)
+  mkdirSync(dirname(file), { recursive: true })
+  writeFileSync(file, content)
+}
+const read = (path: string): string => readFileSync(join(state.dir, path), "utf-8")
+const report = (): LintReport => JSON.parse(read(".ts-builds/lint-report.json")) as LintReport
+
+function run(...args: string[]): { status: number | null; output: string } {
+  const env = { ...process.env, NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0" }
+  const result = spawnSync(process.execPath, [cli, ...args], { cwd: state.dir, encoding: "utf-8", env })
+  return { status: result.status, output: `${result.stdout}${result.stderr}` }
+}
+
+function link(...names: string[]): void {
+  names.forEach((name) => {
+    const path = join(state.dir, "node_modules", name)
+    mkdirSync(dirname(path), { recursive: true })
+    symlinkSync(name === "ts-builds" ? root : join(root, "node_modules", name), path)
+  })
+}
+
+describe('lint.tool "oxlint"', () => {
+  const setUp = (lint: object = {}, preset = "ts-builds/oxlint-functype"): void => {
+    link("ts-builds", "oxlint", "oxlint-tsgolint", "@typescript/native", "functype", ".bin")
+    write("ts-builds.config.json", JSON.stringify({ lint: { tool: "oxlint", ...lint } }))
+    write("oxlint.config.ts", `export { default } from "${preset}"\n`)
+    write(
+      "tsconfig.json",
+      JSON.stringify({
+        compilerOptions: { strict: true, target: "es2022", module: "esnext", moduleResolution: "bundler", types: [] },
+        include: ["src", "test"],
+      }),
+    )
+  }
+
+  it("reports core, typescript-eslint, import-sort and functype rules, types included", () => {
+    setUp()
+    write(
+      "src/a.ts",
+      `import { Option } from "functype"
+import { b } from "./b"
+import { a } from "./a2"
+
+export const parse = (s: string) => Option(s).toEither("empty")
+parse("dropped")
+Promise.resolve(1)
+export const c = [a, b] as any
+`,
+    )
+    write("src/a2.ts", "export const a = 1\n")
+    write("src/b.ts", "export const b = 1\n")
+    const { status, output } = run("lint:check")
+    expect(status).toBe(1)
+    const rules = Object.keys(report().rules ?? {})
+    expect(rules).toEqual(
+      expect.arrayContaining([
+        "functype/no-floating-result",
+        "simple-import-sort/imports",
+        "typescript/no-explicit-any",
+        "typescript/no-floating-promises",
+      ]),
+    )
+    expect(report().fileCount).toBe(3)
+    expect(output).toContain("6:1  error")
+    expect(output).toContain("functype/no-floating-result")
+  })
+
+  it("fixes in fix mode, honours eslint-disable comments, and passes when clean", () => {
+    setUp()
+    write("src/a.ts", 'import { b } from "./b"\nimport { a } from "./a2"\n\nexport const c = a + b\n')
+    write("src/a2.ts", "// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport const a = 1 as any\n")
+    write("src/b.ts", "export const b = 1\n")
+    expect(run("lint")).toEqual({ status: 0, output: "" })
+    expect(read("src/a.ts")).toMatch(/^import \{ a \}/)
+    expect(report()).toMatchObject({ fix: true, errorCount: 0 })
+  })
+
+  it("warns about a disable comment that silences nothing, as ESLint does", () => {
+    setUp({ maxWarnings: 0 })
+    write("src/a.ts", "// eslint-disable-next-line @typescript-eslint/no-explicit-any\nexport const a = 1\n")
+    expect(run("lint:check").status).toBe(1)
+    expect(report().warningCount).toBe(1)
+  })
+
+  it("applies lint.maxWarnings and lint.includeTests", () => {
+    setUp({ maxWarnings: 0, includeTests: true })
+    write("src/a.ts", "export const a = 1\n")
+    write("test/a.ts", "export const flag = (s: string | undefined) => (s === undefined ? 1 : 2)\n")
+    expect(run("lint:check").status).toBe(0)
+    expect(report().fileCount).toBe(2)
+    write("src/a.ts", "export const a = (s: string) => (s === undefined ? 1 : 2)\n")
+    const { status, output } = run("lint:check")
+    expect(status).toBe(1)
+    expect(output).toContain("✗ Oxlint found too many warnings (maximum: 0): 1.")
+  })
+
+  it.each([
+    ["Oxlint isn't installed", () => rmSync(join(state.dir, "node_modules/oxlint")), "pnpm add -D oxlint"],
+    ["there is no config", () => rmSync(join(state.dir, "oxlint.config.ts")), "No Oxlint config found"],
+    ["the config is broken", () => write("oxlint.config.ts", 'export default { rules: { "x/y": "error" } }'), "'x'"],
+    ["no file matches", () => rmSync(join(state.dir, "src/a.ts")), "no files to lint"],
+  ])("stops with exit code 2 and a fatal report when %s", (_, breakIt, message) => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    breakIt()
+    const { status, output } = run("lint:check")
+    expect(output).toContain(message)
+    expect(status).toBe(2)
+    expect(report().fatal).toBe(true)
+  })
+
+  it("rejects an unknown tool, and useProjectEslint beside oxlint", () => {
+    write("ts-builds.config.json", JSON.stringify({ lint: { tool: "tslint" } }))
+    expect(run("lint")).toMatchObject({ status: 2, output: expect.stringContaining('not "tslint"') as string })
+    write("ts-builds.config.json", JSON.stringify({ lint: { tool: "oxlint", useProjectEslint: true } }))
+    expect(run("lint")).toMatchObject({ status: 2, output: expect.stringContaining("Remove one") as string })
+  })
+
+  it("init writes oxlint.config.ts, and doctor reads it", () => {
+    setUp()
+    write("package.json", JSON.stringify({ name: "fixture", dependencies: { functype: "^2.0.0" } }))
+    rmSync(join(state.dir, "oxlint.config.ts"))
+    run("init")
+    expect(read("oxlint.config.ts")).toBe('export { default } from "ts-builds/oxlint-functype"\n')
+    expect(run("doctor").output).toContain("oxlint.config.ts uses ts-builds/oxlint-functype")
+    write("oxlint.config.ts", 'export { default } from "ts-builds/oxlint"\n')
+    expect(run("doctor").output).toContain("oxlint.config.ts imports ts-builds/oxlint, which has no functype rules")
+  })
+})
+
+describe('format.tool "oxfmt"', () => {
+  const setUp = (): void => {
+    link("oxfmt")
+    write("ts-builds.config.json", `${JSON.stringify({ format: { tool: "oxfmt" } }, null, 2)}\n`)
+    write("package.json", `${JSON.stringify({ name: "fixture", version: "1.0.0", type: "module" }, null, 2)}\n`)
+  }
+
+  it("formats in ts-builds' style, skips what Prettier skips, and leaves package.json's order alone", () => {
+    setUp()
+    const pkg = `${JSON.stringify({ version: "1.0.0", name: "fixture" }, null, 2)}\n`
+    write("package.json", pkg)
+    write("src/a.ts", "export const a = { b: 'c' };\n")
+    write("dist/a.js", "var a = 'x';\n")
+    write("gen/a.ts", "export const g = 'x';\n")
+    write(".prettierignore", "gen\n")
+    write("a.toml", "a = 1\n\n\n\nb = 2\n")
+    expect(run("format:check").status).toBe(1)
+    expect(run("format").status).toBe(0)
+    expect(read("src/a.ts")).toBe('export const a = { b: "c" }\n')
+    expect(read("dist/a.js")).toBe("var a = 'x';\n")
+    expect(read("gen/a.ts")).toBe("export const g = 'x';\n")
+    expect(read("a.toml")).toBe("a = 1\n\n\n\nb = 2\n")
+    expect(read("package.json")).toBe(pkg)
+    expect(run("format:check").status).toBe(0)
+  })
+
+  it("uses the project's own oxfmt config", () => {
+    setUp()
+    write(".oxfmtrc.json", '{ "singleQuote": true, "semi": true }\n')
+    write("src/a.ts", 'export const a = "b"\n')
+    expect(run("format").status).toBe(0)
+    expect(read("src/a.ts")).toBe("export const a = 'b';\n")
+  })
+
+  it("stops when the project has a Prettier style oxfmt would ignore, but not for ts-builds' own", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    write(".prettierrc", '{ "singleQuote": true }\n')
+    expect(run("format")).toMatchObject({ status: 2, output: expect.stringContaining("--migrate prettier") as string })
+    write(".prettierrc", '"ts-builds/prettier"\n')
+    expect(run("format").status).toBe(0)
+    rmSync(join(state.dir, ".prettierrc"))
+    write(
+      "prettier.config.mjs",
+      'import base from "ts-builds/prettier"\n\nexport default { ...base, singleQuote: true }\n',
+    )
+    expect(run("format").status).toBe(2)
+    write("prettier.config.mjs", 'export { default } from "ts-builds/prettier"\n')
+    expect(run("format").status).toBe(0)
+  })
+
+  it("says how to install oxfmt when it's missing", () => {
+    setUp()
+    rmSync(join(state.dir, "node_modules/oxfmt"))
+    expect(run("format")).toMatchObject({ status: 2, output: expect.stringContaining("pnpm add -D oxfmt") as string })
+  })
+})

@@ -24,11 +24,14 @@ const builtEntries = Object.entries(pkg.exports).filter(([, target]) => {
 })
 
 describe("package exports", () => {
-  it("covers the three config entries and the three architecture entries", () => {
+  it("covers the config, Oxlint preset and architecture entries", () => {
     expect(builtEntries.map(([name]) => name).sort()).toEqual([
       "./architecture",
       "./depcruise",
       "./eslint-boundaries",
+      "./oxlint",
+      "./oxlint-fp",
+      "./oxlint-functype",
       "./tsdown",
       "./vite",
       "./vitest",

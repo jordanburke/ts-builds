@@ -188,6 +188,8 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 | `srcDir`                | string   | `"./src"`                                          | Source directory for linting                                   |
 | `testDir`               | string   | `"./test"`                                         | Test directory                                                 |
 | `buildMode`             | string   | `"tsdown"`                                         | Build tool: `"tsdown"` (libraries) or `"vite"` (SPAs)          |
+| `lint.tool`             | string   | `"eslint"`                                         | `"oxlint"` lints with the project's Oxlint                     |
+| `format.tool`           | string   | `"prettier"`                                       | `"oxfmt"` formats with the project's oxfmt                     |
 | `lint.useProjectEslint` | boolean  | `false`                                            | Use project's ESLint instead of bundled (for custom plugins)   |
 | `lint.includeTests`     | boolean  | `false`                                            | Also lint `testDir`, when it exists. A later major turns it on |
 | `lint.maxWarnings`      | number   | unset                                              | Fail lint past this many warnings, as `--max-warnings`         |
@@ -378,6 +380,20 @@ because `path.matchesGlob` is experimental on Node 22.
 Both `--fix` additions preserve existing `pnpm-workspace.yaml` content, never
 duplicate a top-level key, and are idempotent. The release-age detection lives
 behind an injectable probe (`PnpmReleaseAgeProbe`) for testability.
+
+### Oxlint and oxfmt (opt-in)
+
+`lint.tool: "oxlint"` and `format.tool: "oxfmt"` pick the tool; `src/cli/oxc.ts` finds and runs it, and
+`src/oxlint-presets.ts` holds the three presets.
+
+- **The tools are optional peer dependencies,** not bundled. They're large, and the functype plugin looks
+  for TypeScript 7.1 from the project, where pnpm wouldn't expose a copy bundled here.
+- **The presets are lists, checked against ESLint.** Loading ESLint to derive them would cost more than the
+  lint. `test/oxlint-presets.spec.ts` compares them with what ESLint computes, so a dependency bump that adds
+  a rule fails there. Add the rule, or list it in `NOT_IN_OXLINT` with the reason.
+- **`jsPlugins` are absolute paths,** because Oxlint resolves a plugin from the project.
+- **No Oxlint config is an error.** Oxlint would run its own defaults and pass.
+- **oxfmt with someone's own Prettier config is an error.** It would drop their style without a word.
 
 ### Architecture boundaries (#239, preview)
 

@@ -3,8 +3,14 @@ import { dirname, join, resolve } from "node:path"
 
 import { List, Option } from "functype"
 
+import type { LintTool } from "./config"
+import { nearestOxcConfig } from "./oxc"
+
 export const BASE_PRESET = "ts-builds/eslint"
 export const FUNCTYPE_PRESET = "ts-builds/eslint-functype"
+
+export const OXLINT_BASE_PRESET = "ts-builds/oxlint"
+export const OXLINT_FUNCTYPE_PRESET = "ts-builds/oxlint-functype"
 
 /** The modules that bring functype rules: the preset, or the plugin a config sets up by hand. */
 export const FUNCTYPE_RULE_SOURCES = List([FUNCTYPE_PRESET, "eslint-plugin-functype"])
@@ -29,6 +35,41 @@ export function nearestEslintConfig(dir: string): Option<string> {
     .find(isFile)
     .fold(() => (parent === dir ? Option.none<string>() : nearestEslintConfig(parent)), Option)
 }
+
+/** What `init` and `doctor` need to know about each linter: its presets, and where its config is. */
+export type LinterSetup = {
+  readonly base: string
+  readonly functype: string
+  readonly ruleSources: List<string>
+  readonly configNames: string
+  readonly configFile: string
+  readonly configSource: string
+  readonly nearestConfig: (dir: string) => Option<string>
+}
+
+const LINTERS: Readonly<Record<LintTool, LinterSetup>> = {
+  eslint: {
+    base: BASE_PRESET,
+    functype: FUNCTYPE_PRESET,
+    ruleSources: FUNCTYPE_RULE_SOURCES,
+    configNames: "eslint.config.*",
+    configFile: "eslint.config.mjs",
+    configSource: FUNCTYPE_CONFIG_SOURCE,
+    nearestConfig: nearestEslintConfig,
+  },
+  oxlint: {
+    base: OXLINT_BASE_PRESET,
+    functype: OXLINT_FUNCTYPE_PRESET,
+    ruleSources: List([OXLINT_FUNCTYPE_PRESET, "eslint-plugin-functype/oxlint"]),
+    configNames: "oxlint.config.ts",
+    configFile: "oxlint.config.ts",
+    configSource: `export { default } from "${OXLINT_FUNCTYPE_PRESET}"\n`,
+    nearestConfig: (dir) => nearestOxcConfig("oxlint", dir),
+  },
+}
+
+/** The setup for `lint.tool`. An unknown value counts as ESLint here; `lint` is what rejects it. */
+export const linterFor = (tool: string): LinterSetup => (tool === "oxlint" ? LINTERS.oxlint : LINTERS.eslint)
 
 /** The file a relative import names: as written, with an extension added, or a directory's index file. */
 const resolveLocal = (path: string): Option<string> =>
