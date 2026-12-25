@@ -30,14 +30,19 @@ cd my-library-name
 pnpm init
 
 # Install ts-builds (bundles all tooling)
-pnpm add -D ts-builds tsdown
+pnpm add functype
+pnpm add -D ts-builds tsdown @types/node
 
-# Initialize (creates pnpm-workspace.yaml with hoist patterns)
-npx ts-builds init
+# Initialize (creates pnpm-workspace.yaml and an eslint.config.mjs with ts-builds/eslint-functype)
+pnpm exec ts-builds init
+
+# Create ts-builds.config.json, with lint.maxWarnings 0
+pnpm exec ts-builds config
 
 # Create source directory
-mkdir src
+mkdir src test
 echo 'export const hello = () => "Hello, world!"' > src/index.ts
+echo '{ "extends": "ts-builds/tsconfig", "compilerOptions": { "rootDir": "." }, "include": ["src/**/*", "test/**/*"] }' > tsconfig.json
 ```
 
 ### Step 2: Set Up Scripts and Validate
@@ -59,8 +64,8 @@ Add scripts to package.json:
 ```
 
 ```bash
-# Verify installation
-npx ts-builds validate
+# Verify installation (the test step needs at least one test/*.spec.ts)
+pnpm exec ts-builds validate
 ```
 
 If validation succeeds, you have a working setup!

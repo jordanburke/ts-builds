@@ -1,8 +1,21 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { join } from "node:path"
+import { join, relative } from "node:path"
+
+import type { Option } from "functype"
+import { Try } from "functype"
 
 import type { TsBuildsConfig } from "../config"
-import { targetDir } from "../config"
+import { cwdEscapesPackageRoot, targetDir } from "../config"
+import {
+  BASE_PRESET,
+  eslintConfigImports,
+  FUNCTYPE_CONFIG_SOURCE,
+  FUNCTYPE_PRESET,
+  nearestEslintConfig,
+} from "../eslint-preset"
+import type { DependencyFields } from "../functype-checks"
+import { functypeDeclarations, usesBasePresetOnly } from "../functype-checks"
+import { findWorkspaceRoot } from "../pnpm11"
 
 // `globals` is imported by the standard flat eslint.config.js but isn't matched
 // by `*eslint*`, so without hoisting it the config fails to resolve at the repo
@@ -28,10 +41,49 @@ export function ensureWorkspaceHoistPatterns(): void {
   console.log(`✓ Updated pnpm-workspace.yaml with publicHoistPattern (${hoistPatterns.length} patterns)`)
 }
 
-export function init(): void {
+/** The project's own ESLint config: in this directory, or above it up to the workspace root. */
+function projectEslintConfig(): Option<string> {
+  const root = findWorkspaceRoot(targetDir).getOrElse(() => targetDir)
+  return nearestEslintConfig(targetDir).filter((path) => !cwdEscapesPackageRoot(path, root))
+}
+
+function declaresFunctype(): boolean {
+  return Try(() => JSON.parse(readFileSync(join(targetDir, "package.json"), "utf-8")) as DependencyFields)
+    .map((pkg) => functypeDeclarations(pkg).size > 0)
+    .getOrElse(() => false)
+}
+
+/** Writes a functype `eslint.config.mjs` when the project has no ESLint config. Never edits an existing one. */
+function ensureEslintConfig(existing: Option<string>): Promise<void> {
+  return existing.fold(
+    () => {
+      writeFileSync(join(targetDir, "eslint.config.mjs"), FUNCTYPE_CONFIG_SOURCE)
+      console.log(`✓ Created eslint.config.mjs with the ${FUNCTYPE_PRESET} preset`)
+      if (!declaresFunctype()) {
+        console.log(`  Its rules expect functype: run 'pnpm add functype', or import ${BASE_PRESET} to opt out`)
+      }
+      if (!existsSync(join(targetDir, "tsconfig.json"))) {
+        console.log("  Its type-aware rules need a tsconfig.json that includes every linted file")
+      }
+      return Promise.resolve()
+    },
+    async (path) => {
+      const name = relative(targetDir, path)
+      if (declaresFunctype() && usesBasePresetOnly(await eslintConfigImports(path))) {
+        console.log(`! ${name} uses ${BASE_PRESET}, which has no functype rules, but package.json declares functype.`)
+        console.log(`  Left unchanged. Import "${FUNCTYPE_PRESET}" there to enforce functype.`)
+      }
+    },
+  )
+}
+
+export async function init(): Promise<void> {
   console.log("Initializing ts-builds...")
 
+  // Found before the hoist step, which can create a pnpm-workspace.yaml here and move the workspace root.
+  const eslintConfig = projectEslintConfig()
   ensureWorkspaceHoistPatterns()
+  await ensureEslintConfig(eslintConfig)
 
   console.log("\nDone! Your project is configured to hoist CLI binaries from peer dependencies.")
   console.log("\nNext steps:")
@@ -51,6 +103,7 @@ export function createConfig(force = false): void {
 
   const defaultConfig: TsBuildsConfig = {
     srcDir: "./src",
+    lint: { maxWarnings: 0 },
     validateChain: ["format", "lint", "typecheck", "test", "build"],
   }
 
@@ -61,7 +114,7 @@ Configuration options:
   srcDir         Source directory for linting (default: "./src")
   testDir        Test directory (default: "./test"); linted with lint.includeTests
   buildMode      "tsdown" (default, libraries) or "vite" (SPAs/React apps)
-  lint           Lint settings: { "useProjectEslint": true, "includeTests": true }
+  lint           Lint settings: { "maxWarnings": 0, "useProjectEslint": true, "includeTests": true }
   validateChain  Commands to run for validate (default shown above)
   commands       Custom commands: { "name": "shell command" }
   chains         Named chains: { "validate:fast": ["format", "lint"] }

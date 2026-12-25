@@ -14,18 +14,20 @@ mkdir my-library && cd my-library
 pnpm init
 
 # Install (bundles all tooling)
-pnpm add -D ts-builds tsdown
+pnpm add functype
+pnpm add -D ts-builds tsdown @types/node
 
 # Initialize
-npx ts-builds init      # Creates pnpm-workspace.yaml with hoist patterns
-npx ts-builds config    # Creates ts-builds.config.json
+pnpm exec ts-builds init      # Creates pnpm-workspace.yaml and a functype eslint.config.mjs
+pnpm exec ts-builds config    # Creates ts-builds.config.json, with lint.maxWarnings 0
 
 # Create source files
 mkdir src test
 echo 'export const hello = () => "Hello!"' > src/index.ts
+echo '{ "extends": "ts-builds/tsconfig", "compilerOptions": { "rootDir": "." }, "include": ["src/**/*", "test/**/*"] }' > tsconfig.json
 
-# Validate
-npx ts-builds validate
+# Validate (the test step needs at least one test/*.spec.ts)
+pnpm exec ts-builds validate
 ```
 
 ### Existing Project
@@ -33,8 +35,9 @@ npx ts-builds validate
 ```bash
 pnpm add -D ts-builds tsdown
 
-npx ts-builds init      # Creates pnpm-workspace.yaml
+npx ts-builds init      # Creates pnpm-workspace.yaml, and eslint.config.mjs if there is no ESLint config
 npx ts-builds config    # Creates config file
+npx ts-builds doctor    # Fails if functype is a dependency but its lint rules are off or mismatched
 npx ts-builds cleanup   # Remove redundant dependencies
 
 npx ts-builds validate
@@ -45,7 +48,7 @@ npx ts-builds validate
 ### Setup Commands
 
 ```bash
-npx ts-builds init           # Create pnpm-workspace.yaml with hoist patterns
+npx ts-builds init           # Create pnpm-workspace.yaml and, if missing, a functype eslint.config.mjs
 npx ts-builds config         # Create ts-builds.config.json
 npx ts-builds config --force # Overwrite existing config
 npx ts-builds info           # Show bundled packages
@@ -77,7 +80,7 @@ npx ts-builds preview        # Preview production build (vite preview)
 ```bash
 npx ts-builds size               # Report bundle sizes (raw + gzip)
 npx ts-builds size --save        # Save baseline for delta tracking
-npx ts-builds doctor             # Check package health (exports, files, types)
+npx ts-builds doctor             # Check package health (exports, files, types, functype lint setup)
 npx ts-builds changelog          # Generate changelog from conventional commits
 npx ts-builds changelog --since v1.0.0 --version 2.0.0  # From specific tag
 npx ts-builds changelog --output CHANGELOG.md            # Write to file
@@ -117,6 +120,7 @@ Create `ts-builds.config.json` to customize behavior:
 ```json
 {
   "srcDir": "./src",
+  "lint": { "maxWarnings": 0 },
   "validateChain": ["format", "lint", "typecheck", "test", "build"]
 }
 ```
@@ -157,7 +161,7 @@ This tells ts-builds to use your project's ESLint installation instead of the bu
 
 ### Limiting Warnings
 
-Set `lint.maxWarnings` to fail `lint` when it finds more warnings than that, as ESLint's `--max-warnings` does. `0` makes every warning fail the build:
+`ts-builds config` writes `lint.maxWarnings: 0`, and that's the recommended setting. Set `lint.maxWarnings` to fail `lint` when it finds more warnings than that, as ESLint's `--max-warnings` does. `0` makes every warning fail the build:
 
 ```json
 {
@@ -466,14 +470,35 @@ ts-builds exports base configurations you can extend:
 
 ### ESLint
 
-```javascript
-// eslint.config.js
-import baseConfig from "ts-builds/eslint"
+Use the functype preset, with warnings failing the build. `ts-builds init` and `ts-builds config` write both:
 
-export default [...baseConfig]
+```javascript
+// eslint.config.mjs
+import functypeConfig from "ts-builds/eslint-functype"
+
+export default [...functypeConfig]
 ```
 
-`ts-builds/eslint-fp` adds strict functional TypeScript rules, and `ts-builds/eslint-functype` adds the functype plugin on top.
+```json
+// ts-builds.config.json
+{
+  "srcDir": "./src",
+  "lint": { "maxWarnings": 0 }
+}
+```
+
+Its rules are type-aware, so every linted file has to be in a `tsconfig.json`.
+
+| Preset                      | What it enforces                                                                   |
+| --------------------------- | ---------------------------------------------------------------------------------- |
+| `ts-builds/eslint-functype` | The default: everything below, plus the functype plugin's rules                    |
+| `ts-builds/eslint-fp`       | The base, plus strict functional TypeScript rules                                  |
+| `ts-builds/eslint`          | The opt-out, for projects that don't use functype: no functional or functype rules |
+
+`ts-builds doctor` exits 1 when a package has `functype` in `dependencies` or `peerDependencies` and either:
+
+- its ESLint config imports `ts-builds/eslint` and neither `ts-builds/eslint-functype` nor `eslint-plugin-functype`. Nothing else reports this: the base preset passes code that breaks every functype rule.
+- the installed ts-builds or eslint-plugin-functype targets another functype major. Use ts-builds 5 with functype 2, and ts-builds 4.8 with functype 1.
 
 `ts-builds/eslint-functype` uses eslint-plugin-functype 2.200's `recommended` preset, for functype 2.0, where every functype rule it turns on is an error: mutable array types (`prefer-list`), in-place array changes (`no-array-mutation`), nullable and throwing APIs (`prefer-option`, `prefer-either`, `prefer-try`), unsafe unwraps (`no-get-unsafe`) and dropped results (`no-floating-io`, `no-floating-result`). To turn a rule off, set it to `"off"` in a block after the preset. Projects still on functype 1.x stay on ts-builds 4.8.
 
@@ -568,15 +593,15 @@ export default defineArchitecture({
 ```javascript
 // eslint.config.js
 import { createBoundaries } from "ts-builds/eslint-boundaries"
-import baseConfig from "ts-builds/eslint"
+import functypeConfig from "ts-builds/eslint-functype"
 
 import architecture from "./architecture.mjs"
 
-export default [...baseConfig, ...createBoundaries(architecture).configs]
+export default [...functypeConfig, ...createBoundaries(architecture).configs]
 ```
 
-`createBoundaries` sets no parser. `ts-builds/eslint` brings one, so the example above parses
-TypeScript. A boundary config that doesn't spread `ts-builds/eslint` must set a TypeScript parser
+`createBoundaries` sets no parser. Every ts-builds preset brings one, so the example above parses
+TypeScript. A boundary config that doesn't spread a ts-builds preset must set a TypeScript parser
 itself, for example `{ files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: tseslint.parser } }`
 with `typescript-eslint` declared in your root `package.json`.
 

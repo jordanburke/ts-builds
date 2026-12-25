@@ -33,20 +33,22 @@ mkdir my-library && cd my-library
 pnpm init
 
 # Install ts-builds (bundles all tooling)
-pnpm add -D ts-builds tsdown
+pnpm add functype
+pnpm add -D ts-builds tsdown @types/node
 
 # Initialize project
-npx ts-builds init      # Creates pnpm-workspace.yaml with hoist patterns
-npx ts-builds config    # Creates ts-builds.config.json
+pnpm exec ts-builds init      # Creates pnpm-workspace.yaml and a functype eslint.config.mjs
+pnpm exec ts-builds config    # Creates ts-builds.config.json, with lint.maxWarnings 0
 
 # Create source files
 mkdir src test
 echo 'export const hello = () => "Hello!"' > src/index.ts
+echo '{ "extends": "ts-builds/tsconfig", "compilerOptions": { "rootDir": "." }, "include": ["src/**/*", "test/**/*"] }' > tsconfig.json
 
 # Set up package.json scripts (see below)
 
-# Validate everything works
-npx ts-builds validate
+# Validate everything works (the test step needs at least one test/*.spec.ts)
+pnpm exec ts-builds validate
 ```
 
 ### Scenario 2: Applying Standards to Existing Project
@@ -56,8 +58,9 @@ npx ts-builds validate
 pnpm add -D ts-builds tsdown
 
 # Initialize and configure
-npx ts-builds init      # Creates pnpm-workspace.yaml with hoist patterns
+npx ts-builds init      # Creates pnpm-workspace.yaml, and eslint.config.mjs if there is no ESLint config
 npx ts-builds config    # Creates ts-builds.config.json
+npx ts-builds doctor    # Checks the functype lint setup, among others
 npx ts-builds cleanup   # Remove redundant dependencies
 
 # Update package.json scripts to use ts-builds CLI (see below)
@@ -72,7 +75,7 @@ npx ts-builds validate
 
 ```bash
 npx ts-builds            # Default: runs init
-npx ts-builds init       # Create pnpm-workspace.yaml with hoist patterns (run first)
+npx ts-builds init       # Create pnpm-workspace.yaml and, if missing, a functype eslint.config.mjs (run first)
 npx ts-builds config     # Create ts-builds.config.json
 npx ts-builds config --force  # Overwrite existing config (or -f)
 npx ts-builds info       # Show bundled packages you don't need to install
@@ -106,7 +109,7 @@ npx ts-builds preview        # Preview production build (vite preview)
 ```bash
 npx ts-builds size               # Report bundle sizes (raw + gzip)
 npx ts-builds size --save        # Save baseline for delta tracking
-npx ts-builds doctor             # Check package health (exports, files, types)
+npx ts-builds doctor             # Check package health (exports, files, types, functype lint setup)
 npx ts-builds changelog          # Generate changelog from conventional commits
 npx ts-builds changelog --since v1.0.0 --version 2.0.0  # From specific tag
 npx ts-builds changelog --output CHANGELOG.md            # Write to file
@@ -157,6 +160,7 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 ```json
 {
   "srcDir": "./src",
+  "lint": { "maxWarnings": 0 },
   "validateChain": ["format", "lint", "typecheck", "test", "build"]
 }
 ```
@@ -185,6 +189,7 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 - `testDir` - Test directory (default: `./test`)
 - `buildMode` - Build tool: `"tsdown"` (default, libraries) or `"vite"` (SPAs)
 - `lint.useProjectEslint` - Use project's ESLint instead of bundled (default: `false`)
+- `lint.maxWarnings` - Fail lint past this many warnings (`ts-builds config` writes `0`)
 - `validateChain` - Default validate sequence (backward compat)
 - `commands` - Custom commands (string or `{ run, cwd }`)
 - `chains` - Named command chains (can reference other chains)
@@ -283,6 +288,19 @@ Configuration highlights:
 ### Code Quality
 
 **ESLint:**
+
+**Use the functype preset** (`ts-builds init` writes this when there is no ESLint config):
+
+```javascript
+// eslint.config.mjs
+import functypeConfig from "ts-builds/eslint-functype"
+
+export default [...functypeConfig]
+```
+
+Pair it with `"lint": { "maxWarnings": 0 }` in `ts-builds.config.json`, which `ts-builds config` writes. The preset is type-aware, so every linted file has to be in a `tsconfig.json`. `ts-builds/eslint` is the base with no functype rules: use it only to opt out, in a project that doesn't use functype. `ts-builds doctor` fails when `functype` is a dependency and the config imports only `ts-builds/eslint`, or when the installed ts-builds targets another functype major (ts-builds 5 for functype 2, 4.8 for functype 1).
+
+What the presets are built on:
 
 - Native flat config (eslint.config.js) with ESLint 10
 - TypeScript support via unified `typescript-eslint` package
@@ -481,7 +499,8 @@ When applying these standards to an existing project:
 - [ ] Run cleanup: `npx ts-builds cleanup` to remove redundant deps
 - [ ] Copy/extend tsdown.config.ts for your project
 - [ ] Copy/extend vitest.config.ts for test patterns
-- [ ] Copy/extend eslint.config.js (or use ts-builds base)
+- [ ] Use `ts-builds/eslint-functype` in eslint.config.mjs, with `lint.maxWarnings: 0` (`ts-builds/eslint` only to opt out of functype)
+- [ ] Run doctor: `npx ts-builds doctor` must exit 0
 - [ ] Update tsconfig.json for strict mode
 - [ ] Update package.json exports for ESM-only format
 - [ ] Migrate tests to Vitest (if using different framework)

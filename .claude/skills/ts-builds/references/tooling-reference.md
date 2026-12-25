@@ -10,7 +10,7 @@ ts-builds provides a CLI that runs standardized commands across all projects.
 
 ```bash
 npx ts-builds            # Default: runs init
-npx ts-builds init       # Initialize pnpm-workspace.yaml with hoist patterns (run first)
+npx ts-builds init       # Create pnpm-workspace.yaml and, if missing, a functype eslint.config.mjs (run first)
 npx ts-builds config     # Create ts-builds.config.json
 npx ts-builds config --force  # Overwrite existing config (or -f)
 npx ts-builds info       # Show bundled packages you don't need to install
@@ -44,7 +44,7 @@ npx ts-builds preview        # Preview production build (vite preview)
 ```bash
 npx ts-builds size               # Report bundle sizes (raw + gzip)
 npx ts-builds size --save        # Save baseline for delta tracking
-npx ts-builds doctor             # Check package health (exports, files, types)
+npx ts-builds doctor             # Check package health (exports, files, types, functype lint setup)
 npx ts-builds changelog          # Generate changelog from conventional commits
 npx ts-builds changelog --since v1.0.0 --version 2.0.0  # From specific tag
 npx ts-builds changelog --output CHANGELOG.md            # Write to file
@@ -66,7 +66,7 @@ npx ts-builds my-custom-cmd  # Run custom command from config
 {
   "srcDir": "./src",
   "lint": {
-    "useProjectEslint": false
+    "maxWarnings": 0
   },
   "validateChain": ["format", "lint", "typecheck", "test", "build"],
   "commands": {
@@ -87,6 +87,7 @@ npx ts-builds my-custom-cmd  # Run custom command from config
 | `testDir`               | string   | `"./test"`                                         | Test directory                                               |
 | `buildMode`             | string   | `"tsdown"`                                         | Build tool: `"tsdown"` (libraries) or `"vite"` (SPAs)        |
 | `lint.useProjectEslint` | boolean  | `false`                                            | Use project's ESLint instead of bundled (for custom plugins) |
+| `lint.maxWarnings`      | number   | unset (`ts-builds config` writes `0`)              | Fail lint past this many warnings                            |
 | `validateChain`         | string[] | `["format", "lint", "typecheck", "test", "build"]` | Commands to run for validate                                 |
 | `commands`              | object   | `{}`                                               | Custom commands                                              |
 | `chains`                | object   | `{}`                                               | Named command chains                                         |
@@ -498,7 +499,20 @@ export default defineConfig({
 
 ESLint 10 with native flat config. No FlatCompat needed.
 
-### Basic Configuration (Flat Config)
+**Use the functype preset** (`ts-builds init` writes this when there is no ESLint config):
+
+```javascript
+// eslint.config.mjs
+import functypeConfig from "ts-builds/eslint-functype"
+
+export default [...functypeConfig]
+```
+
+Pair it with `"lint": { "maxWarnings": 0 }` in `ts-builds.config.json`, which `ts-builds config` writes. The preset is type-aware, so every linted file has to be in a `tsconfig.json`. `ts-builds/eslint` is the base with no functype rules: use it only to opt out, in a project that doesn't use functype. `ts-builds doctor` fails when `functype` is a dependency and the config imports only `ts-builds/eslint`, or when the installed ts-builds targets another functype major (ts-builds 5 for functype 2, 4.8 for functype 1).
+
+### Writing the Base Config by Hand
+
+This is roughly what `ts-builds/eslint` contains. It has no functype rules, so prefer the preset above.
 
 File: `eslint.config.js` (works with `"type": "module"` in package.json)
 

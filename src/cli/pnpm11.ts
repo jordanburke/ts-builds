@@ -169,7 +169,7 @@ function probeWrittenFiles(dir: string): ReadonlyArray<string> {
 const isFile = (path: string): boolean => existsSync(path) && statSync(path).isFile()
 
 /** The nearest directory at or above `dir` holding a `pnpm-workspace.yaml`. */
-function findWorkspaceRoot(dir: string): Option<string> {
+export function findWorkspaceRoot(dir: string): Option<string> {
   if (isFile(join(dir, "pnpm-workspace.yaml"))) return Option(dir)
   const parent = dirname(dir)
   return parent === dir ? Option.none<string>() : findWorkspaceRoot(parent)
