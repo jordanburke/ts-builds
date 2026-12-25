@@ -1,6 +1,6 @@
 ---
 name: ts-builds
-description: Guide for creating TypeScript libraries using ts-builds and applying its standards to existing projects. Use when setting up new npm packages, standardizing build scripts, configuring tooling (tsdown, Vitest, ESLint, Prettier), or applying ESM patterns.
+description: Guide for creating TypeScript libraries using ts-builds and applying its standards to existing projects. Use when setting up new npm packages, standardizing build scripts, configuring tooling (tsdown, Vitest, ESLint, Prettier, Oxlint, oxfmt), moving a project from ESLint and Prettier to Oxlint and oxfmt, or applying ESM patterns.
 ---
 
 # ts-builds
@@ -19,6 +19,7 @@ Trigger this skill when:
 - Standardizing build scripts across TypeScript projects
 - Setting up ESM-only TypeScript projects
 - Configuring modern tooling (tsdown, Vitest, ESLint, Prettier)
+- Moving a project to Oxlint and oxfmt, which are faster
 - Applying consistent code quality standards
 - Publishing packages to npm
 - Migrating from older build tools (webpack, rollup, tsc alone)
@@ -189,6 +190,7 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 - `testDir` - Test directory (default: `./test`)
 - `buildMode` - Build tool: `"tsdown"` (default, libraries) or `"vite"` (SPAs)
 - `lint.useProjectEslint` - Use project's ESLint instead of bundled (default: `false`)
+- `lint.tool` / `format.tool` - `"oxlint"` / `"oxfmt"` to use them in place of ESLint / Prettier
 - `lint.maxWarnings` - Fail lint past this many warnings (`ts-builds config` writes `0`)
 - `validateChain` - Default validate sequence (backward compat)
 - `commands` - Custom commands (string or `{ run, cwd }`)
@@ -286,6 +288,8 @@ Configuration highlights:
 - UI mode available
 
 ### Code Quality
+
+**Oxlint and oxfmt** run the same rules and style as the presets below, much faster. They are opt-in, with `lint.tool` and `format.tool` in `ts-builds.config.json`. Projects from `ts-builds-template` use them. See **references/oxlint-oxfmt.md** to move a project.
 
 **ESLint:**
 
@@ -515,6 +519,7 @@ When applying these standards to an existing project:
 
 - **references/template-setup.md** - Complete guide for using the template
 - **references/standardization.md** - Detailed migration guide for existing projects; includes the **"Migrating 2.x → 3.0.0 (pnpm 10 → 11)"** runbook at the end of the file
+- **references/oxlint-oxfmt.md** - Moving a project from ESLint and Prettier to Oxlint and oxfmt
 - **references/tooling-reference.md** - Configuration examples and patterns
 
 ### External Links
