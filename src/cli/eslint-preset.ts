@@ -12,6 +12,11 @@ export const FUNCTYPE_PRESET = "ts-builds/eslint-functype"
 export const OXLINT_BASE_PRESET = "ts-builds/oxlint"
 export const OXLINT_FUNCTYPE_PRESET = "ts-builds/oxlint-functype"
 
+/** What a project that lints with ESLint installs: ESLint, and what ts-builds' ESLint presets load. */
+export const ESLINT_INSTALL =
+  "pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier " +
+  "eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier"
+
 /** The modules that bring functype rules: the preset, or the plugin a config sets up by hand. */
 export const FUNCTYPE_RULE_SOURCES = List([FUNCTYPE_PRESET, "eslint-plugin-functype"])
 
@@ -68,8 +73,8 @@ const LINTERS: Readonly<Record<LintTool, LinterSetup>> = {
   },
 }
 
-/** The setup for `lint.tool`. An unknown value counts as ESLint here; `lint` is what rejects it. */
-export const linterFor = (tool: string): LinterSetup => (tool === "oxlint" ? LINTERS.oxlint : LINTERS.eslint)
+/** The setup for `lint.tool`. An unknown value counts as Oxlint here; `lint` is what rejects it. */
+export const linterFor = (tool: string): LinterSetup => (tool === "eslint" ? LINTERS.eslint : LINTERS.oxlint)
 
 /** The file a relative import names: as written, with an extension added, or a directory's index file. */
 const resolveLocal = (path: string): Option<string> =>

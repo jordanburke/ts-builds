@@ -14,7 +14,7 @@ The fastest way to standardize a project is using the ts-builds CLI:
 # Install ts-builds (bundles all tooling)
 pnpm add -D ts-builds tsdown
 
-# Initialize (creates pnpm-workspace.yaml, and a functype eslint.config.mjs if there is no ESLint config)
+# Initialize (creates pnpm-workspace.yaml, and a functype oxlint.config.ts if there is no Oxlint config)
 npx ts-builds init
 npx ts-builds config
 
@@ -97,8 +97,8 @@ Replace your existing scripts with the standardized pattern:
 {
   "scripts": {
     "validate": "pnpm format && pnpm lint && pnpm test && pnpm build",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "ts-builds format",
+    "format:check": "ts-builds format:check",
     "lint": "ts-builds lint",
     "lint:check": "ts-builds lint:check",
     "test": "vitest run",
@@ -238,7 +238,9 @@ Most Jest tests work with minimal changes. Main differences:
 
 ### Step 6: Create ESLint Configuration
 
-**Use the functype preset** (`ts-builds init` writes this when there is no ESLint config):
+With the ts-builds CLI, skip this and Step 7: Oxlint and oxfmt come with it, and `ts-builds init` writes their config. These steps are for a project that keeps ESLint and Prettier.
+
+**Use the functype preset** (`ts-builds init` writes this when `lint.tool` is `"eslint"`):
 
 ```javascript
 // eslint.config.mjs

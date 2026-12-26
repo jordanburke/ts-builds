@@ -1,4 +1,5 @@
 import { createRequire } from "node:module"
+import { fileURLToPath } from "node:url"
 
 import functypePlugin from "eslint-plugin-functype"
 
@@ -180,11 +181,16 @@ const fromEslint = (rules: Readonly<Record<string, unknown>> | undefined): Rules
 
 const errors = (rules: ReadonlyArray<string>): Rules => Object.fromEntries(rules.map((rule) => [rule, "error"]))
 
-/** An absolute path, because Oxlint resolves a plugin from the project, which may not have ts-builds' own. */
-const plugin = (name: string, specifier: string): { name: string; specifier: string } => ({
-  name,
-  specifier: createRequire(import.meta.url).resolve(specifier),
-})
+/** Plugins get absolute paths, because Oxlint resolves them from the project, which doesn't have ts-builds' own. */
+const IMPORT_SORT = {
+  name: "simple-import-sort",
+  // Built from the source file of the same name, into the folder this is built into.
+  specifier: fileURLToPath(new URL("./oxlint-plugin-simple-import-sort.js", import.meta.url)),
+}
+const FUNCTYPE = {
+  name: "functype",
+  specifier: createRequire(import.meta.url).resolve("eslint-plugin-functype/oxlint"),
+}
 
 type EslintOverride = { readonly files?: unknown; readonly rules?: Readonly<Record<string, unknown>> }
 
@@ -195,7 +201,7 @@ const testOverride = (override: EslintOverride): Override => ({
 
 export const base: OxlintPreset = {
   plugins: ["typescript"],
-  jsPlugins: [plugin("simple-import-sort", "eslint-plugin-simple-import-sort")],
+  jsPlugins: [IMPORT_SORT],
   // Oxlint turns on its own "correctness" rules by default. Only the rules named here run.
   categories: { correctness: "off" },
   // ESLint warns about these by default.
@@ -227,7 +233,7 @@ export const fp: OxlintPreset = {
 
 export const functype: OxlintPreset = {
   ...fp,
-  jsPlugins: [...fp.jsPlugins, plugin("functype", "eslint-plugin-functype/oxlint")],
+  jsPlugins: [...fp.jsPlugins, FUNCTYPE],
   rules: {
     ...fp.rules,
     ...fromEslint(functypePresets.recommended.rules),

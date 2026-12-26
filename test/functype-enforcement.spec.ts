@@ -55,7 +55,11 @@ function run(args: string[], at = "."): { status: number | null; output: string 
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
-describe("ts-builds init: ESLint config", () => {
+const useEslint = (at = "."): void => write(join(at, "ts-builds.config.json"), { lint: { tool: "eslint" } })
+
+describe('ts-builds init: lint.tool "eslint"', () => {
+  beforeEach(() => useEslint())
+
   it("scaffolds eslint.config.mjs with the functype preset when there is no config", () => {
     const { status, output } = run(["init"])
     expect(status).toBe(0)
@@ -111,8 +115,29 @@ describe("ts-builds init: ESLint config", () => {
   it("scaffolds when the only config above is outside any workspace", () => {
     write("eslint.config.mjs", BASE)
     writePackage({}, "project")
+    useEslint("project")
     run(["init"], "project")
     expect(readFileSync(join(dir, "project/eslint.config.mjs"), "utf-8")).toBe(FUNCTYPE)
+  })
+})
+
+describe("ts-builds init: the default", () => {
+  it("scaffolds oxlint.config.ts, and says an ESLint config is no longer read", () => {
+    write("eslint.config.mjs", BASE)
+    const { status, output } = run(["init"])
+    expect(status).toBe(0)
+    expect(readFileSync(join(dir, "oxlint.config.ts"), "utf-8")).toBe(
+      'export { default } from "ts-builds/oxlint-functype"\n',
+    )
+    expect(output).toContain("eslint.config.mjs is no longer read")
+    expect(output).toContain('"tool": "eslint"')
+    expect(run(["init"]).output).not.toContain("no longer read")
+  })
+
+  it("scaffolds only oxlint.config.ts in a new project", () => {
+    expect(run(["init"]).output).not.toContain("no longer read")
+    expect(existsSync(join(dir, "oxlint.config.ts"))).toBe(true)
+    expect(existsSync(join(dir, "eslint.config.mjs"))).toBe(false)
   })
 })
 
@@ -128,7 +153,11 @@ describe("ts-builds config: maxWarnings", () => {
 })
 
 describe("ts-builds doctor: preset check", () => {
-  beforeEach(installTsBuilds5)
+  beforeEach(() => {
+    installTsBuilds5()
+    useEslint()
+    useEslint("packages/a")
+  })
 
   it.each(["dependencies", "peerDependencies"])(
     "fails when functype is in %s and only the base preset is used",
@@ -206,6 +235,13 @@ describe("ts-builds doctor: preset check", () => {
     const { status, output } = run(["doctor"], "packages/a")
     expect(status).toBe(1)
     expect(output).toContain("x ../../eslint.config.mjs imports ts-builds/eslint")
+  })
+
+  it("looks for an Oxlint config by default", () => {
+    rmSync(join(dir, "ts-builds.config.json"))
+    writePackage({ dependencies: { functype: "^2.6.0" } })
+    write("eslint.config.mjs", FUNCTYPE)
+    expect(run(["doctor"]).output).toContain("! No oxlint.config.ts found")
   })
 
   it("warns when a functype repo has no ESLint config", () => {

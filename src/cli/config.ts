@@ -53,12 +53,12 @@ export type LintTool = "eslint" | "oxlint"
 export type FormatTool = "prettier" | "oxfmt"
 
 export interface FormatConfig {
-  /** What formats: `prettier` (default) or `oxfmt`, which you install yourself. */
+  /** What formats: `oxfmt` (default) or `prettier`, which you install yourself. */
   tool?: FormatTool
 }
 
 export interface LintConfig {
-  /** What lints: `eslint` (default) or `oxlint`, which you install yourself and which needs TypeScript 7.1. */
+  /** What lints: `oxlint` (default) or `eslint`, which you install yourself with the plugins the preset loads. */
   tool?: LintTool
   useProjectEslint?: boolean
   /** Lint `testDir` as well as `srcDir`, when it exists. Off by default; a later major turns it on. */
@@ -96,8 +96,15 @@ export interface ResolvedConfig {
   srcDir: string
   testDir: string
   buildMode: BuildMode
-  lint: { tool: LintTool; useProjectEslint: boolean; includeTests: boolean; maxWarnings: Option<number> }
-  format: { tool: FormatTool }
+  /** `toolSet`: the project chose the tool, so an old tool's config beside the new one isn't a surprise. */
+  lint: {
+    tool: LintTool
+    toolSet: boolean
+    useProjectEslint: boolean
+    includeTests: boolean
+    maxWarnings: Option<number>
+  }
+  format: { tool: FormatTool; toolSet: boolean }
   size: SizeConfig
   changelog: ChangelogConfig
   commands: Record<string, CommandDef>
@@ -160,7 +167,7 @@ function writersReached(
  * Why the derived `ci` chain would check with a different tool than `validate` fixes with.
  *
  * A config that replaces `format` (a command or a chain) without replacing `format:check` would make
- * `ci` run ts-builds' own Prettier check against a project that formats with something else: a check of
+ * `ci` run ts-builds' own format check against a project that formats with something else: a check of
  * the wrong thing, or a crash. Failing with the fix is better than either. The same goes for `lint`.
  */
 export function ciProblems(
@@ -238,12 +245,14 @@ export function loadConfig(): ResolvedConfig {
     testDir: userConfig.testDir ?? "./test",
     buildMode: userConfig.buildMode ?? "tsdown",
     lint: {
-      tool: userConfig.lint?.tool ?? "eslint",
+      // `useProjectEslint` names the linter by itself.
+      tool: userConfig.lint?.tool ?? (userConfig.lint?.useProjectEslint === true ? "eslint" : "oxlint"),
+      toolSet: userConfig.lint?.tool !== undefined || userConfig.lint?.useProjectEslint === true,
       useProjectEslint: userConfig.lint?.useProjectEslint ?? false,
       includeTests: userConfig.lint?.includeTests ?? false,
       maxWarnings: Option(userConfig.lint?.maxWarnings),
     },
-    format: { tool: userConfig.format?.tool ?? "prettier" },
+    format: { tool: userConfig.format?.tool ?? "oxfmt", toolSet: userConfig.format?.tool !== undefined },
     size: userConfig.size ?? {},
     changelog: userConfig.changelog ?? {},
     commands,

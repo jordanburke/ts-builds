@@ -9,7 +9,7 @@ description: Guide for creating TypeScript libraries using ts-builds and applyin
 
 This skill helps you create professional TypeScript libraries using the **ts-builds** package and apply these standards to existing projects. It provides a modern, production-ready setup with ESM-only output, comprehensive testing, and consistent code quality tooling.
 
-**ts-builds** bundles all tooling (ESLint, Prettier, Vitest, TypeScript) and provides a CLI for running standardized commands across projects.
+**ts-builds** bundles all tooling (Oxlint, oxfmt, Vitest, TypeScript) and provides a CLI for running standardized commands across projects.
 
 ## When to Use This Skill
 
@@ -18,8 +18,8 @@ Trigger this skill when:
 - Creating a new TypeScript library or npm package
 - Standardizing build scripts across TypeScript projects
 - Setting up ESM-only TypeScript projects
-- Configuring modern tooling (tsdown, Vitest, ESLint, Prettier)
-- Moving a project to Oxlint and oxfmt, which are faster
+- Configuring modern tooling (tsdown, Vitest, Oxlint, oxfmt)
+- Moving a project from ESLint and Prettier to Oxlint and oxfmt
 - Applying consistent code quality standards
 - Publishing packages to npm
 - Migrating from older build tools (webpack, rollup, tsc alone)
@@ -38,7 +38,7 @@ pnpm add functype
 pnpm add -D ts-builds tsdown @types/node
 
 # Initialize project
-pnpm exec ts-builds init      # Creates pnpm-workspace.yaml and a functype eslint.config.mjs
+pnpm exec ts-builds init      # Creates pnpm-workspace.yaml and a functype oxlint.config.ts
 pnpm exec ts-builds config    # Creates ts-builds.config.json, with lint.maxWarnings 0
 
 # Create source files
@@ -59,7 +59,7 @@ pnpm exec ts-builds validate
 pnpm add -D ts-builds tsdown
 
 # Initialize and configure
-npx ts-builds init      # Creates pnpm-workspace.yaml, and eslint.config.mjs if there is no ESLint config
+npx ts-builds init      # Creates pnpm-workspace.yaml, and oxlint.config.ts if there is no Oxlint config
 npx ts-builds config    # Creates ts-builds.config.json
 npx ts-builds doctor    # Checks the functype lint setup, among others
 npx ts-builds cleanup   # Remove redundant dependencies
@@ -76,7 +76,7 @@ npx ts-builds validate
 
 ```bash
 npx ts-builds            # Default: runs init
-npx ts-builds init       # Create pnpm-workspace.yaml and, if missing, a functype eslint.config.mjs (run first)
+npx ts-builds init       # Create pnpm-workspace.yaml and, if missing, a functype oxlint.config.ts (run first)
 npx ts-builds config     # Create ts-builds.config.json
 npx ts-builds config --force  # Overwrite existing config (or -f)
 npx ts-builds info       # Show bundled packages you don't need to install
@@ -89,9 +89,9 @@ npx ts-builds help       # Show all commands (or --help, -h)
 
 ```bash
 npx ts-builds validate       # Run full validation chain (configurable)
-npx ts-builds format         # Format with Prettier (--write)
+npx ts-builds format         # Format with oxfmt (--write)
 npx ts-builds format:check   # Check formatting only
-npx ts-builds lint           # Lint with ESLint (--fix)
+npx ts-builds lint           # Lint with Oxlint (--fix)
 npx ts-builds lint:check     # Check lint only
 npx ts-builds typecheck      # TypeScript type checking (tsc --noEmit)
 npx ts-builds ts-types       # Alias for typecheck
@@ -189,8 +189,8 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 - `srcDir` - Source directory for linting (default: `./src`)
 - `testDir` - Test directory (default: `./test`)
 - `buildMode` - Build tool: `"tsdown"` (default, libraries) or `"vite"` (SPAs)
-- `lint.useProjectEslint` - Use project's ESLint instead of bundled (default: `false`)
-- `lint.tool` / `format.tool` - `"oxlint"` / `"oxfmt"` to use them in place of ESLint / Prettier
+- `lint.tool` / `format.tool` - `"eslint"` / `"prettier"` to keep them instead of Oxlint / oxfmt. The project installs them
+- `lint.useProjectEslint` - Spawn `npx eslint`, for a project on another ESLint major (default: `false`)
 - `lint.maxWarnings` - Fail lint past this many warnings (`ts-builds config` writes `0`)
 - `validateChain` - Default validate sequence (backward compat)
 - `commands` - Custom commands (string or `{ run, cwd }`)
@@ -214,21 +214,6 @@ With Vite mode:
 - `ts-builds preview` → `vite preview`
 
 Requires `vite` as peer dependency instead of `tsdown`.
-
-**Using custom ESLint plugins:**
-
-If your project uses ESLint plugins not bundled with ts-builds (e.g., `eslint-plugin-react-hooks`), set `lint.useProjectEslint: true`:
-
-```json
-{
-  "srcDir": "./src",
-  "lint": {
-    "useProjectEslint": true
-  }
-}
-```
-
-This tells ts-builds to use your project's ESLint installation instead of the bundled version, allowing custom plugins to be resolved correctly.
 
 **Named chains usage:**
 
@@ -289,29 +274,18 @@ Configuration highlights:
 
 ### Code Quality
 
-**Oxlint and oxfmt** run the same rules and style as the presets below, much faster. They are opt-in, with `lint.tool` and `format.tool` in `ts-builds.config.json`. Projects from `ts-builds-template` use them. See **references/oxlint-oxfmt.md** to move a project.
+**Oxlint and oxfmt** come with ts-builds and are the defaults. Use the functype preset (`ts-builds init` writes this when there is no Oxlint config):
 
-**ESLint:**
-
-**Use the functype preset** (`ts-builds init` writes this when there is no ESLint config):
-
-```javascript
-// eslint.config.mjs
-import functypeConfig from "ts-builds/eslint-functype"
-
-export default [...functypeConfig]
+```typescript
+// oxlint.config.ts
+export { default } from "ts-builds/oxlint-functype"
 ```
 
-Pair it with `"lint": { "maxWarnings": 0 }` in `ts-builds.config.json`, which `ts-builds config` writes. The preset is type-aware, so every linted file has to be in a `tsconfig.json`. `ts-builds/eslint` is the base with no functype rules: use it only to opt out, in a project that doesn't use functype. `ts-builds doctor` fails when `functype` is a dependency and the config imports only `ts-builds/eslint`, or when the installed ts-builds targets another functype major (ts-builds 5 for functype 2, 4.8 for functype 1).
+Pair it with `"lint": { "maxWarnings": 0 }` in `ts-builds.config.json`, which `ts-builds config` writes. The preset is type-aware, so every linted file has to be in a `tsconfig.json`. `ts-builds/oxlint` is the base with no functype rules: use it only to opt out, in a project that doesn't use functype. `ts-builds doctor` fails when `functype` is a dependency and the config imports only the base, or when the installed ts-builds targets another functype major (ts-builds 5 for functype 2, 4.8 for functype 1).
 
-What the presets are built on:
+**ESLint and Prettier** are optional from 5.3. A project that keeps them sets `"lint": { "tool": "eslint" }` and `"format": { "tool": "prettier" }`, installs them, and uses the `ts-builds/eslint-functype` preset. See **references/oxlint-oxfmt.md** to move a project, or to stay.
 
-- Native flat config (eslint.config.js) with ESLint 10
-- TypeScript support via unified `typescript-eslint` package
-- Prettier integration via `eslint-plugin-prettier/recommended`
-- Import sorting with simple-import-sort
-
-**Prettier:**
+**Style:**
 
 - No semicolons
 - Trailing commas
@@ -375,7 +349,7 @@ For a complete step-by-step runbook covering the full 2.x → 3.0.0 / pnpm 10 �
 
 1. **Audit current setup** - identify gaps
 2. **Update package.json** - scripts and dependencies
-3. **Copy configurations** - tsdown, vitest, eslint
+3. **Copy configurations** - tsdown, vitest, oxlint
 4. **Migrate build** - switch to tsdown with ESM-only
 5. **Update exports** - proper ESM exports
 6. **Test thoroughly** - ensure all builds work
@@ -445,8 +419,7 @@ project/
 ├── dist/                  # Prod builds (gitignored)
 ├── tsdown.config.ts         # Build config
 ├── vitest.config.ts       # Test config
-├── eslint.config.js      # Lint config
-├── .prettierrc            # Format config (optional)
+├── oxlint.config.ts      # Lint config
 └── package.json           # Scripts + exports
 ```
 
@@ -503,7 +476,7 @@ When applying these standards to an existing project:
 - [ ] Run cleanup: `npx ts-builds cleanup` to remove redundant deps
 - [ ] Copy/extend tsdown.config.ts for your project
 - [ ] Copy/extend vitest.config.ts for test patterns
-- [ ] Use `ts-builds/eslint-functype` in eslint.config.mjs, with `lint.maxWarnings: 0` (`ts-builds/eslint` only to opt out of functype)
+- [ ] Use `ts-builds/oxlint-functype` in oxlint.config.ts, with `lint.maxWarnings: 0` (`ts-builds/oxlint` only to opt out of functype)
 - [ ] Run doctor: `npx ts-builds doctor` must exit 0
 - [ ] Update tsconfig.json for strict mode
 - [ ] Update package.json exports for ESM-only format
@@ -536,7 +509,7 @@ When working with ts-builds, these files contain the canonical configurations:
 - `ts-builds.config.json` - Project-specific configuration
 - `tsdown.config.ts` - Build configuration with environment logic
 - `vitest.config.ts` - Test configuration with coverage
-- `eslint.config.js` - Linting rules and TypeScript integration
+- `oxlint.config.ts` - Linting rules
 - `package.json` - Scripts, exports, and dependency versions
 
 ## Best Practices
@@ -553,7 +526,7 @@ When working with ts-builds, these files contain the canonical configurations:
 1. **Enable strict TypeScript** - catches issues early
 2. **Fix linting issues** - don't disable rules without good reason
 3. **Write tests** - aim for high coverage on critical paths
-4. **Format consistently** - let Prettier handle style
+4. **Format consistently** - let oxfmt handle style
 
 ### Publishing
 

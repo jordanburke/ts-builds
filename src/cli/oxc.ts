@@ -10,13 +10,7 @@ import { type Either, Left, Option, Right, Try } from "functype"
 import { eslintRuleName } from "../oxlint-rule-names"
 import { targetDir } from "./config"
 
-/** What to install for each tool. They aren't bundled: they're large, and only projects that opt in need them. */
-export const INSTALL = {
-  oxlint: `pnpm add -D oxlint oxlint-tsgolint typescript@^6.0.3 "@typescript/native@npm:typescript@^7.1.2"`,
-  oxfmt: "pnpm add -D oxfmt",
-} as const
-
-export type OxcTool = keyof typeof INSTALL
+export type OxcTool = "oxlint" | "oxfmt"
 
 const CONFIG_FILES: Readonly<Record<OxcTool, ReadonlyArray<string>>> = {
   oxlint: [".oxlintrc.json", ".oxlintrc.jsonc", "oxlint.config.ts", "oxlint.config.mts"],
@@ -30,28 +24,55 @@ export function nearestOxcConfig(tool: OxcTool, dir: string = targetDir): Option
   return found === undefined && parent !== dir ? nearestOxcConfig(tool, parent) : Option(found)
 }
 
-/** The tool's own script, as installed for the project. Run with Node, it needs no shell and no `.bin` shim. */
-export function oxcScript(tool: OxcTool, dir: string = targetDir): Option<string> {
-  return Try(() => createRequire(join(dir, "package.json")).resolve(`${tool}/package.json`))
-    .toOption()
-    .map((path) =>
-      resolve(
-        dirname(path),
-        (JSON.parse(readFileSync(path, "utf-8")) as { bin: Record<string, string> }).bin[tool] ?? `bin/${tool}`,
-      ),
-    )
+const resolveFrom = (base: string, id: string): Option<string> => Try(() => createRequire(base).resolve(id)).toOption()
+
+/** A package's `package.json`: the project's own copy when it has one, or else the one installed with ts-builds. */
+export const packageJsonOf = (name: string, dir: string = targetDir): Option<string> =>
+  resolveFrom(join(dir, "package.json"), `${name}/package.json`).orElse(() =>
+    resolveFrom(import.meta.url, `${name}/package.json`),
+  )
+
+export type InstalledTool = { readonly script: string; readonly version: string }
+
+/** The tool's own script. Run with Node, it needs no shell and no `.bin` shim. */
+export function installedOxcTool(tool: OxcTool, dir: string = targetDir): Option<InstalledTool> {
+  return packageJsonOf(tool, dir).map((path) => {
+    const pkg = JSON.parse(readFileSync(path, "utf-8")) as { version: string; bin: Record<string, string> }
+    return { script: resolve(dirname(path), pkg.bin[tool] ?? `bin/${tool}`), version: pkg.version }
+  })
 }
 
-export const notInstalled = (tool: OxcTool): string =>
-  `✗ ${tool} is not installed, and ts-builds.config.json asks for it. Run: ${INSTALL[tool]}`
+/** Only a broken install gets here, because ts-builds depends on both. */
+export const notInstalled = (tool: OxcTool): string => `✗ ${tool} is missing. Install your dependencies again.`
+
+/**
+ * What Oxlint needs to find the program that runs its typed rules. By itself it only looks in the project's own
+ * `node_modules/.bin`, where pnpm doesn't put the copy ts-builds brings.
+ */
+export function oxlintEnv(dir: string = targetDir): NodeJS.ProcessEnv {
+  if (process.env.OXLINT_TSGOLINT_PATH) return {}
+  const program = `tsgolint${process.platform === "win32" ? ".exe" : ""}`
+  return packageJsonOf("oxlint-tsgolint", dir)
+    .flatMap((path) => resolveFrom(path, `@oxlint-tsgolint/${process.platform}-${process.arch}/${program}`))
+    .fold(
+      () => ({}),
+      (path) => ({ OXLINT_TSGOLINT_PATH: path }),
+    )
+}
 
 type Finished = { readonly code: number; readonly stdout: string }
 
 /** Runs a tool's script with Node. With `capture`, its stdout is returned instead of printed. */
-export function runScript(script: string, args: ReadonlyArray<string>, capture: boolean): Promise<Finished> {
+export function runScript(
+  script: string,
+  args: ReadonlyArray<string>,
+  capture: boolean,
+  env: NodeJS.ProcessEnv = {},
+): Promise<Finished> {
   return new Promise((done) => {
     const child = spawn(process.execPath, [script, ...args], {
       cwd: targetDir,
+      env: { ...process.env, ...env },
       stdio: ["ignore", capture ? "pipe" : "inherit", "inherit"],
     })
     const output: { chunks: ReadonlyArray<Buffer> } = { chunks: [] }

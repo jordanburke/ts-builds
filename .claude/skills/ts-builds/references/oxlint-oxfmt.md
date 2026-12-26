@@ -1,49 +1,40 @@
 # Oxlint and oxfmt
 
 Lint with Oxlint and format with oxfmt instead of ESLint and Prettier. The rules and the style are the same, and both
-run several times faster. New projects from `ts-builds-template` already use them. In ts-builds itself they are opt-in, so
-ESLint and Prettier stay the default until a project sets the two switches below. Needs ts-builds 5.1.1 or later, and Node
-22.18 or later.
+run several times faster. From ts-builds 5.3 they come with
+ts-builds and are the default, and ESLint and Prettier are optional. Needs Node 22.18 or later.
 
-The [README section](https://github.com/jordanburke/ts-builds#oxlint-and-oxfmt-opt-in) says what each setting does. This
+The [README section](https://github.com/jordanburke/ts-builds#oxlint-and-oxfmt) says what each setting does. This
 file is the steps for moving a project.
 
 ## Before you start
 
 Save what ESLint reports, to compare with later: `pnpm lint:check > /tmp/eslint.txt`.
 
-Stay on ESLint when the project:
+Stay on ESLint, as described at the end, when the project:
 
-- keeps known hits in `eslint-suppressions.json`. Oxlint 1.99 can't read it.
 - uses `ts-builds/eslint-boundaries`. It hasn't been tried in Oxlint.
 - has ESLint plugins that don't run in Oxlint. Many do, through `jsPlugins`, so try them first.
 
 ## Move a project
 
-1. Install, with the Oxc tools pinned exactly. In a pnpm workspace, install once at the root with `-w`:
+1. Update ts-builds, and remove ESLint, Prettier and their plugins from `package.json`:
 
    ```bash
-   pnpm add -D ts-builds@^5.1.1 typescript@^6.0.3
-   pnpm add -D -E oxlint oxlint-tsgolint oxfmt "@typescript/native@npm:typescript@7.1.2"
+   pnpm remove ts-builds
+   pnpm add -D ts-builds@^5.3.0
    ```
 
-   Keep both TypeScripts. `@typescript/native` is 7.1: it provides `tsc`, and the functype rules get their types from it.
-   Without `typescript` 6 beside it, pnpm gives typescript-eslint version 7, and ESLint no longer loads.
-   `ts-builds cleanup` offers to remove `typescript`, so answer no.
+   Remove it first: otherwise pnpm keeps the ESLint and Prettier already in the lockfile, because they fit ts-builds'
+   optional peers. `grep "^  eslint@" pnpm-lock.yaml` prints nothing when they're gone.
 
-2. Set the switches in `ts-builds.config.json`, in every package of a workspace. Keep the project's own `maxWarnings`:
+   Projects on 5.1 or 5.2 also list `oxlint`, `oxlint-tsgolint`, `oxfmt` and `@typescript/native`. They can go, unless
+   the project's own scripts, git hooks or editor run `oxlint` or `oxfmt` directly and it doesn't hoist them. Its own
+   `@typescript/native` also makes `tsc` TypeScript 7.1 under pnpm.
 
-   ```json
-   {
-     "lint": { "tool": "oxlint", "maxWarnings": 0 },
-     "format": { "tool": "oxfmt" }
-   }
-   ```
-
-   Replace a custom command such as `eslint ./src ./test --max-warnings=0` with `"includeTests": true` and
+2. In `ts-builds.config.json`, remove `lint.tool`, `format.tool` and `lint.useProjectEslint`. Keep the project's own
+   `maxWarnings`. Replace a custom command such as `eslint ./src ./test --max-warnings=0` with `"includeTests": true` and
    `"maxWarnings": 0` under `lint`.
-
-   Remove `lint.useProjectEslint` if it's set. Lint stops when both are there.
 
 3. Delete `eslint.config.*` and write `oxlint.config.ts` with the preset the project had: `ts-builds/oxlint-functype` for
    `ts-builds/eslint-functype`, or `ts-builds/oxlint` for `ts-builds/eslint`.
@@ -52,8 +43,8 @@ Stay on ESLint when the project:
    export { default } from "ts-builds/oxlint-functype"
    ```
 
-   In a workspace, write one at the root for every package, or one in each package. Don't run `ts-builds init` there: at the root it writes an ESLint config again, and in a package it adds a second
-   `pnpm-workspace.yaml`.
+   In a workspace, write one at the root for every package, or one in each package. Don't run `ts-builds init` in a
+   package: it adds a second `pnpm-workspace.yaml`.
 
 4. Move the project's own settings over by hand. Spread the preset, and put overrides after the preset's, because the last
    match wins:
@@ -78,19 +69,18 @@ Stay on ESLint when the project:
    style: `oxfmt -c node_modules/ts-builds/oxfmt-config.json --check README.md scripts`. The path is from the folder that
    has ts-builds installed, which in a workspace may only be the root.
 
-7. Tell Dependabot to skip the next TypeScript major, and update the docs that name ESLint or Prettier.
-
-   ```yaml
-   ignore:
-     # TypeScript 7 is installed as @typescript/native. typescript stays on 6 beside it.
-     - dependency-name: "typescript"
-       update-types: ["version-update:semver-major"]
-   ```
+7. Update the docs that name ESLint or Prettier.
 
 8. Run `pnpm validate`, then compare `pnpm lint:check` with the saved ESLint output. The formatter may change a few lines.
 
 ## What to expect
 
+- **Known hits in `eslint-suppressions.json` carry over.** Rename it to `oxlint-suppressions.json`, and `@typescript-eslint/x` in it to `typescript/x`, one per linted folder as
+  before, and add it to `.prettierignore`: Oxlint writes it with no final newline. Oxlint 1.99 reads it but leaves the
+  feature out of `--help`, so pin Oxlint and check after each upgrade that a new hit fails. `lint` lowers a count by itself
+  when a hit is fixed. Don't run the `--suppress-all` that Oxlint's error text suggests: it lets new hits in.
+- **CRLF files fail `format:check`.** For Windows checkouts, put `* text=auto eol=lf` in `.gitattributes`.
+- **Lint stops while both linters have a config.** Delete `eslint.config.*`, or set `lint.tool`.
 - **`no-unsafe-optional-chaining` finds more.** Oxlint sees through a cast, as in `(options?.headers as Headers).get("x")`,
   and ESLint doesn't. In a test, assert on the value itself:
   `expect(options?.headers).toHaveProperty("Content-Type", "application/json")`.
@@ -103,3 +93,25 @@ Stay on ESLint when the project:
 - **React Compiler rules** need another name, because Oxlint has its own `react-hooks`. Add
   `{ name: "react-compiler", specifier: "eslint-plugin-react-hooks" }` to `jsPlugins`, add `"react"` to `plugins`, and call
   the rules `react-compiler/*`. `rules-of-hooks` and `exhaustive-deps` are built in and keep the `react-hooks/` prefix.
+
+## Stay on ESLint and Prettier
+
+1. Say so in `ts-builds.config.json`. Each switch works alone:
+
+   ```json
+   {
+     "lint": { "tool": "eslint", "maxWarnings": 0 },
+     "format": { "tool": "prettier" }
+   }
+   ```
+
+2. Install what the presets load:
+
+   ```bash
+   pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier \
+     eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier
+   ```
+
+   With `ts-builds/eslint-boundaries`, add `eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6`.
+
+A project with `lint.useProjectEslint: true` keeps ESLint without the first switch.

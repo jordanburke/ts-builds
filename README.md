@@ -3,7 +3,7 @@
 [![npm version](https://img.shields.io/npm/v/ts-builds.svg)](https://www.npmjs.com/package/ts-builds)
 [![Validate](https://github.com/jordanburke/ts-builds/actions/workflows/node.js.yml/badge.svg)](https://github.com/jordanburke/ts-builds/actions/workflows/node.js.yml)
 
-Shared TypeScript build tooling. Bundles ESLint, Prettier, Vitest, TypeScript and provides a CLI for running standardized commands across projects.
+Shared TypeScript build tooling. Bundles Oxlint, oxfmt, Vitest and TypeScript, and provides a CLI for running standardized commands across projects.
 
 ## Quick Start
 
@@ -18,7 +18,7 @@ pnpm add functype
 pnpm add -D ts-builds tsdown @types/node
 
 # Initialize
-pnpm exec ts-builds init      # Creates pnpm-workspace.yaml and a functype eslint.config.mjs
+pnpm exec ts-builds init      # Creates pnpm-workspace.yaml and a functype oxlint.config.ts
 pnpm exec ts-builds config    # Creates ts-builds.config.json, with lint.maxWarnings 0
 
 # Create source files
@@ -35,7 +35,7 @@ pnpm exec ts-builds validate
 ```bash
 pnpm add -D ts-builds tsdown
 
-npx ts-builds init      # Creates pnpm-workspace.yaml, and eslint.config.mjs if there is no ESLint config
+npx ts-builds init      # Creates pnpm-workspace.yaml, and oxlint.config.ts if there is no Oxlint config
 npx ts-builds config    # Creates config file
 npx ts-builds doctor    # Fails if functype is a dependency but its lint rules are off or mismatched
 npx ts-builds cleanup   # Remove redundant dependencies
@@ -48,7 +48,7 @@ npx ts-builds validate
 ### Setup Commands
 
 ```bash
-npx ts-builds init           # Create pnpm-workspace.yaml and, if missing, a functype eslint.config.mjs
+npx ts-builds init           # Create pnpm-workspace.yaml and, if missing, a functype oxlint.config.ts
 npx ts-builds config         # Create ts-builds.config.json
 npx ts-builds config --force # Overwrite existing config
 npx ts-builds info           # Show bundled packages
@@ -61,9 +61,9 @@ npx ts-builds help           # Show all commands
 ```bash
 npx ts-builds validate       # Run full validation chain
 npx ts-builds ci             # Check-only validate for CI (never writes)
-npx ts-builds format         # Format with Prettier
+npx ts-builds format         # Format with oxfmt
 npx ts-builds format:check   # Check formatting only
-npx ts-builds lint           # Lint with ESLint (--fix)
+npx ts-builds lint           # Lint with Oxlint (--fix)
 npx ts-builds lint:check     # Check lint only
 npx ts-builds lint:summary   # Aggregate per-package lint totals (monorepo)
 npx ts-builds typecheck      # TypeScript type checking
@@ -125,21 +125,6 @@ Create `ts-builds.config.json` to customize behavior:
 }
 ```
 
-### With Custom ESLint Plugins
-
-If your project uses ESLint plugins not bundled with ts-builds (e.g., `eslint-plugin-react-hooks`):
-
-```json
-{
-  "srcDir": "./src",
-  "lint": {
-    "useProjectEslint": true
-  }
-}
-```
-
-This tells ts-builds to use your project's ESLint installation instead of the bundled version.
-
 ### Linting Tests
 
 `ts-builds lint` covers `srcDir`. Set `lint.includeTests` to cover `testDir` as well:
@@ -154,14 +139,14 @@ This tells ts-builds to use your project's ESLint installation instead of the bu
 ```
 
 - It's off by default, because turning it on can fail `validate` in a repo whose tests were never linted. A later major will turn it on.
-- A `testDir` that doesn't exist is skipped. One with nothing ESLint can lint, such as only JSON fixtures, stops `lint` with exit code 2, the same as an empty `srcDir`.
+- A `testDir` that doesn't exist is skipped. One with nothing the linter can read, such as only JSON fixtures, stops `lint` with exit code 2, the same as an empty `srcDir`.
 - `.ts-builds/lint-report.json` and `lint:summary` count both directories.
 - The fp and functype configs turn off the rules that misread a test's shape, for test files only: `@typescript-eslint/require-await` and `@typescript-eslint/no-unnecessary-condition`, plus `functype/prefer-option`, `prefer-either`, `prefer-try`, `no-floating-result`, `no-serialize-container` and `@typescript-eslint/unbound-method` in the functype config. The rule lists come from functype's `test-overrides` and `tests` configs, except `unbound-method`, which ts-builds adds. The base config enables none of these, so it has no override.
-- The fp and functype configs use type-aware rules, so every test file has to be in a tsconfig. Add `test/**/*` to `include`, or point `parserOptions.project` at a `tsconfig.eslint.json` that has it. On the bundled path, test files outside any tsconfig count as errors and print as one message naming this fix. With `lint.useProjectEslint`, your ESLint reports each one itself.
+- The fp and functype configs use type-aware rules, so add `test/**/*` to `include` in your tsconfig. With ESLint, a test file outside any tsconfig is an error, and the message names this fix.
 
 ### Limiting Warnings
 
-`ts-builds config` writes `lint.maxWarnings: 0`, and that's the recommended setting. Set `lint.maxWarnings` to fail `lint` when it finds more warnings than that, as ESLint's `--max-warnings` does. `0` makes every warning fail the build:
+`ts-builds config` writes `lint.maxWarnings: 0`, and that's the recommended setting. Set `lint.maxWarnings` to fail `lint` when it finds more warnings than that, as `--max-warnings` does. `0` makes every warning fail the build:
 
 ```json
 {
@@ -171,44 +156,30 @@ This tells ts-builds to use your project's ESLint installation instead of the bu
 }
 ```
 
-- Errors fail `lint` as before. Warnings alone fail it only past the limit, with exit code 1 and ESLint's own message plus the count: `✗ ESLint found too many warnings (maximum: 0): 3. Set by lint.maxWarnings.` Unset, warnings never fail it.
-- In `lint` (fix mode), warnings it fixes don't count, as with ESLint.
+- Errors fail `lint` as before. Warnings alone fail it only past the limit, with exit code 1 and a message with the count: `✗ Oxlint found too many warnings (maximum: 0): 3. Set by lint.maxWarnings.` Unset, warnings never fail it.
+- In `lint` (fix mode), warnings it fixes don't count.
 - It counts the same files `lint` does, so with `lint.includeTests` it counts `testDir` too.
 - `.ts-builds/lint-report.json` is still written, so `lint:summary` shows the counts. The summary gates on errors and crashed packages only, so it doesn't apply the limit: gate on each package's `lint` for that.
 - With `lint.useProjectEslint`, it is passed to your ESLint as `--max-warnings`.
-- A value that isn't a whole number of 0 or more stops `lint` with exit code 2 before anything is linted. On the bundled path it writes a `fatal` report, as a crash does, so an older passing report can't pass `lint:summary`.
+- A value that isn't a whole number of 0 or more stops `lint` with exit code 2 before anything is linted. It also writes a `fatal` report, except with `lint.useProjectEslint`, as a crash does, so an older passing report can't pass `lint:summary`.
 
-### Oxlint and oxfmt (opt-in)
+### Oxlint and oxfmt
 
-[Oxlint and oxfmt](https://oxc.rs) replace ESLint and Prettier, much faster. Each is its own switch, so you can take one without the other:
+`ts-builds lint` runs [Oxlint](https://oxc.rs) and `ts-builds format` runs oxfmt. Both come with ts-builds, along with the TypeScript 7.1 that the typed rules need, so there is nothing else to install. If your project has its own copy of Oxlint or oxfmt, that one runs.
 
-```json
-{
-  "lint": { "tool": "oxlint", "maxWarnings": 0 },
-  "format": { "tool": "oxfmt" }
-}
-```
+Up to 5.2 the defaults were ESLint and Prettier. To move a project, follow [the steps](.claude/skills/ts-builds/references/oxlint-oxfmt.md). To stay, see [Keeping ESLint and Prettier](#keeping-eslint-and-prettier).
 
-You install them, because they're large and only projects that opt in need them:
-
-```bash
-pnpm add -D oxfmt
-pnpm add -D oxlint oxlint-tsgolint typescript@^6.0.3 "@typescript/native@npm:typescript@^7.1.2"
-```
-
-`@typescript/native` is TypeScript 7.1, which the functype rules get their types from. It also provides `tsc`, so `ts-builds typecheck` runs TypeScript 7.1 from then on. Keep `typescript` 6 beside it: without it, pnpm gives typescript-eslint version 7, and ESLint no longer loads. Oxlint's JS plugins, which run the functype rules, are in alpha, and oxfmt is before 1.0, so pin both.
-
-**Lint.** Create `oxlint.config.ts`, or run `ts-builds init` once `lint.tool` is set:
+**Lint.** Create `oxlint.config.ts`, or let `ts-builds init` write it. Lint stops without one:
 
 ```typescript
 export { default } from "ts-builds/oxlint-functype"
 ```
 
-| Preset                      | Rules follow                |
-| --------------------------- | --------------------------- |
-| `ts-builds/oxlint-functype` | `ts-builds/eslint-functype` |
-| `ts-builds/oxlint-fp`       | `ts-builds/eslint-fp`       |
-| `ts-builds/oxlint`          | `ts-builds/eslint`          |
+| Preset                      | What it enforces                                                                   | ESLint twin                 |
+| --------------------------- | ---------------------------------------------------------------------------------- | --------------------------- |
+| `ts-builds/oxlint-functype` | The default: everything below, plus the functype plugin's rules                    | `ts-builds/eslint-functype` |
+| `ts-builds/oxlint-fp`       | The base, plus strict functional TypeScript rules                                  | `ts-builds/eslint-fp`       |
+| `ts-builds/oxlint`          | The opt-out, for projects that don't use functype: no functional or functype rules | `ts-builds/eslint`          |
 
 To change a rule, spread the preset. Oxlint's `extends` doesn't carry over all of it:
 
@@ -218,16 +189,45 @@ import functype from "ts-builds/oxlint-functype"
 export default { ...functype, rules: { ...functype.rules, "functype/prefer-option": "off" } }
 ```
 
-- **Move your own ESLint settings over.** Oxlint doesn't read `eslint.config.*`. Put ignored paths in `ignorePatterns: [...functype.ignorePatterns, "src/generated/**"]`, and per-folder rules in `overrides`.
+- **Your own settings.** Put ignored paths in `ignorePatterns: [...functype.ignorePatterns, "src/generated/**"]`, and per-folder rules in `overrides`.
 - **Same rules, some new names.** `@typescript-eslint/x` is `typescript/x`, except `no-unused-vars`, `no-unused-expressions` and `no-array-constructor`, which have no prefix. `eslint-disable` comments keep working, old names included.
 - **Oxlint has its own implementation of most rules,** so it can report a little more or less than ESLint. Run both once when you switch, and remove disable comments for rules Oxlint doesn't run, such as `prettier/prettier`: it warns that they do nothing.
 - **`prefer-optional-chain` is off.** Oxlint's version is experimental, and reports conditions that `?.` would change. To run it anyway, set `"typescript/prefer-optional-chain": "error"`.
 - **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
 - `lint.includeTests`, `lint.maxWarnings`, `lint:summary` and lint telemetry work as with ESLint, except that silenced and fixable findings are always 0, because Oxlint doesn't report them.
 - **Stay on ESLint** if you use `ts-builds/eslint-boundaries`, which hasn't been tried in Oxlint, or a plugin that doesn't run there. Many do, through `jsPlugins`.
+- **A list of known findings carries over.** Rename `eslint-suppressions.json` to `oxlint-suppressions.json`: Oxlint 1.99 reads the same format, though its `--help` doesn't mention it yet. Rules in it go by their Oxlint names, so `@typescript-eslint/x` becomes `typescript/x`. Pin Oxlint, and check that a new finding still fails after each upgrade.
 - `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
+- **`tsc` with npm.** ts-builds brings TypeScript 7.1 as `@typescript/native`, and npm links its `tsc` in `node_modules/.bin`, even over a version your project pins. `ts-builds typecheck` still runs your project's `typescript`, so only your own scripts notice: call `node node_modules/typescript/bin/tsc` there. A project that lists `@typescript/native` itself gets 7.1 in both.
+- **With pnpm's `hoist: false`,** add `"@typescript/native": "npm:typescript@^7.1.2"` to your project. The functype rules can't find ts-builds' copy, and lint says so. `ts-builds typecheck` then runs 7.1 too.
+- **An ESLint config beside the Oxlint one stops `lint`,** until you delete one or set `lint.tool`.
+- Oxlint's JS plugins, which run the functype rules, are in alpha, and oxfmt is before 1.0. ts-builds pins oxfmt, so the style only changes with a ts-builds release.
 
 **Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. It skips `.toml` files, as Prettier does, but tidies TOML blocks inside Markdown. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
+
+oxfmt writes LF line endings, or what an `.editorconfig` sets, where `ts-builds/prettier` keeps what a file has. If anyone checks the project out on Windows, put `* text=auto eol=lf` in `.gitattributes`, or `format:check` fails there.
+
+### Keeping ESLint and Prettier
+
+Each is its own switch, so you can keep one without the other:
+
+```json
+{
+  "lint": { "tool": "eslint", "maxWarnings": 0 },
+  "format": { "tool": "prettier" }
+}
+```
+
+Install them yourself, along with the plugins the `ts-builds/eslint*` presets load. For Prettier alone, `prettier` is enough:
+
+```bash
+pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier \
+  eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier
+```
+
+List `typescript` 6 there too: without it, pnpm gives typescript-eslint version 7, and ESLint doesn't load.
+
+`lint.useProjectEslint: true` runs `npx eslint` instead of ESLint's Node API, for a project on another ESLint major. It writes no lint report.
 
 ### For SPAs/React Apps (Vite)
 
@@ -341,15 +341,15 @@ ts-builds' lint, so it sends no lint telemetry, and an override of `lint` or `li
 ```json
 {
   "commands": {
-    "lint": "eslint ./src ./test --fix --max-warnings=0",
-    "lint:check": "eslint ./src ./test --max-warnings=0"
+    "lint": "oxlint ./src ./scripts --fix --max-warnings=0",
+    "lint:check": "oxlint ./src ./scripts --max-warnings=0"
   }
 }
 ```
 
 ### Aggregating lint results across a monorepo
 
-Under a task runner, `ts-builds` runs per-package, so each package's ESLint output
+Under a task runner, `ts-builds` runs per-package, so each package's lint output
 scrolls past and the repo-wide total is lost. Every `ts-builds lint` / `lint:check`
 run writes a machine-readable sidecar at `.ts-builds/lint-report.json`;
 `ts-builds lint:summary` reads those sidecars and prints one grand total with a
@@ -490,11 +490,11 @@ the commit that was linted:
   out of `messages` and the trace.
 
 It never changes a run's result. It sends after lint finishes and its output is printed, the send
-waits at most 2 seconds (the trace's git calls can add a few more), and it ignores every error, so the exit code and output stay the same. A run that
+waits at most 2 seconds (reading Oxlint's config and the trace's git calls can each add a few more), and it ignores every error, so the exit code and output stay the same. A run that
 fails before linting, such as one with a broken config, sends nothing.
 
 It doesn't cover `lint.useProjectEslint`, which spawns your own ESLint so ts-builds never sees the
-results. It also doesn't cover scripts that call `eslint` directly instead of `ts-builds lint`.
+results. It also doesn't cover scripts that call `oxlint` or `eslint` directly instead of `ts-builds lint`.
 
 To turn it on in GitHub Actions, set both variables on the job:
 
@@ -529,15 +529,13 @@ nothing.
 
 ts-builds exports base configurations you can extend:
 
-### ESLint
+### Lint presets
 
 Use the functype preset, with warnings failing the build. `ts-builds init` and `ts-builds config` write both:
 
-```javascript
-// eslint.config.mjs
-import functypeConfig from "ts-builds/eslint-functype"
-
-export default [...functypeConfig]
+```typescript
+// oxlint.config.ts
+export { default } from "ts-builds/oxlint-functype"
 ```
 
 ```json
@@ -548,24 +546,18 @@ export default [...functypeConfig]
 }
 ```
 
-Its rules are type-aware, so every linted file has to be in a `tsconfig.json`.
-
-| Preset                      | What it enforces                                                                   |
-| --------------------------- | ---------------------------------------------------------------------------------- |
-| `ts-builds/eslint-functype` | The default: everything below, plus the functype plugin's rules                    |
-| `ts-builds/eslint-fp`       | The base, plus strict functional TypeScript rules                                  |
-| `ts-builds/eslint`          | The opt-out, for projects that don't use functype: no functional or functype rules |
+Its rules are type-aware, so every linted file has to be in a `tsconfig.json`. The presets are listed under [Oxlint and oxfmt](#oxlint-and-oxfmt). In ESLint, spread the twin: `export default [...functypeConfig]`, with `functypeConfig` from `ts-builds/eslint-functype`.
 
 `ts-builds doctor` exits 1 when a package has `functype` in `dependencies` or `peerDependencies` and either:
 
-- its ESLint config imports `ts-builds/eslint` and neither `ts-builds/eslint-functype` nor `eslint-plugin-functype`. Nothing else reports this: the base preset passes code that breaks every functype rule.
+- its lint config imports the base preset, `ts-builds/oxlint` or `ts-builds/eslint`, and nothing with functype rules. Nothing else reports this: the base preset passes code that breaks every functype rule.
 - the installed ts-builds or eslint-plugin-functype targets another functype major. Use ts-builds 5 with functype 2, and ts-builds 4.8 with functype 1.
 
-`ts-builds/eslint-functype` uses eslint-plugin-functype 2.200's `recommended` preset, for functype 2.0, where every functype rule it turns on is an error: mutable array types (`prefer-list`), in-place array changes (`no-array-mutation`), nullable and throwing APIs (`prefer-option`, `prefer-either`, `prefer-try`), unsafe unwraps (`no-get-unsafe`) and dropped results (`no-floating-io`, `no-floating-result`). To turn a rule off, set it to `"off"` in a block after the preset. Projects still on functype 1.x stay on ts-builds 4.8.
+The functype presets use eslint-plugin-functype 2.200's `recommended` preset, for functype 2.0, where every functype rule it turns on is an error: mutable array types (`prefer-list`), in-place array changes (`no-array-mutation`), nullable and throwing APIs (`prefer-option`, `prefer-either`, `prefer-try`), unsafe unwraps (`no-get-unsafe`) and dropped results (`no-floating-io`, `no-floating-result`). To turn a rule off, set it to `"off"` after the preset. Projects still on functype 1.x stay on ts-builds 4.8.
 
 #### Detached method calls (functype preset)
 
-`ts-builds/eslint-functype` reports `@typescript-eslint/unbound-method` as an error, set to `["error", { ignoreStatic: true }]`.
+The functype presets report `unbound-method` as an error, set to `["error", { ignoreStatic: true }]`.
 
 - functype 2.0 keeps the methods of values such as Option, Either, Try and List on shared prototypes. A method used without its value throws, as in `xs.map(opt.getOrElse)` or `const { map } = opt`. Call the method on its value instead: `xs.map((d) => opt.getOrElse(() => d))`.
 - The rule checks members declared with method syntax, which functype 2.0 uses for every value type.
@@ -602,7 +594,9 @@ import baseConfig from "ts-builds/tsdown"
 export default baseConfig
 ```
 
-### Prettier
+### Formatting
+
+`ts-builds format` uses `ts-builds/oxfmt` when your project has no oxfmt config. A project that [keeps Prettier](#keeping-eslint-and-prettier) can name the same style:
 
 ```json
 {
@@ -650,6 +644,16 @@ export default defineArchitecture({
   testPolicy: { allowExternals: ["vitest"] },
 })
 ```
+
+It runs in ESLint, which you install along with the plugin and its resolver, at the versions ts-builds is tested with:
+
+```bash
+pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier \
+  eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier \
+  eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6
+```
+
+Set `"lint": { "tool": "eslint" }` in `ts-builds.config.json`. To lint the rest with Oxlint, set `"oxlint"` there instead, and run `eslint` as a step of its own with a config that has only the boundaries.
 
 ```javascript
 // eslint.config.js
@@ -731,7 +735,7 @@ Each of eslint-plugin-boundaries' defaults that passes silently is forced:
 - The root path is your absolute `rootDir`, not the cwd.
 - Elements are each workspace's `src` and `test`.
 - Imports resolve through `eslint-import-resolver-typescript`, with every workspace's tsconfig, so
-  `paths` aliases work. ts-builds loads the resolver itself; you don't install it.
+  `paths` aliases work. ts-builds loads the resolver by itself; your config doesn't name it.
 - Anything no policy allows is reported, external modules included.
 - A file in a `src` or `test` directory that belongs to no workspace is an error, and so is an
   import of a local file outside every workspace.
@@ -829,11 +833,9 @@ Known limits:
 
 Run `npx ts-builds info` to see all bundled packages. You don't need to install:
 
-- eslint, prettier, typescript, typescript-eslint, vitest
-- @eslint/js, eslint-plugin-prettier, eslint-plugin-simple-import-sort
-- eslint-config-prettier (flagged by cleanup)
+- oxlint, oxlint-tsgolint, oxfmt, typescript, vitest
 - @vitest/coverage-v8, @vitest/ui
-- cross-env, rimraf, ts-node
+- ts-node
 
 ## License
 

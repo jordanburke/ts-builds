@@ -33,8 +33,9 @@ describe("CLI surface", () => {
   it("shows bundled packages with info command", () => {
     const output = runCli(["info"])
     expect(output).toContain("You DON'T need to install:")
-    expect(output).toContain("eslint")
-    expect(output).toContain("prettier")
+    expect(output).toContain("oxlint")
+    expect(output).toContain("oxfmt")
+    expect(output).not.toMatch(/- (eslint|prettier|typescript-eslint)$/m)
     expect(output).toContain("typescript")
     expect(output).toContain("vitest")
     expect(output).toContain("tsdown")
@@ -79,11 +80,10 @@ describe("init pnpm-workspace.yaml generation", () => {
       runCli([], dir)
       const ws = readFileSync(join(dir, "pnpm-workspace.yaml"), "utf-8")
       expect(ws).toContain("publicHoistPattern:")
-      expect(ws).toContain(`  - "*eslint*"`)
-      expect(ws).toContain(`  - "*prettier*"`)
+      expect(ws).toContain(`  - "*oxlint*"`)
+      expect(ws).toContain(`  - "oxfmt"`)
       expect(ws).toContain(`  - "*vitest*"`)
       expect(ws).toContain(`  - "typescript"`)
-      expect(ws).toContain(`  - "globals"`)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -126,7 +126,7 @@ describe("init pnpm-workspace.yaml generation", () => {
       const ws = readFileSync(join(dir, "pnpm-workspace.yaml"), "utf-8")
       // The pre-existing key and the appended key must be on separate lines.
       expect(ws).toMatch(/- "packages\/\*"\npublicHoistPattern:/)
-      expect(ws).toContain(`  - "*eslint*"`)
+      expect(ws).toContain(`  - "*oxlint*"`)
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

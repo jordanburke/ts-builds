@@ -5,6 +5,7 @@ import type { CommandDef, ResolvedConfig } from "./config"
 import { escapingValidateCwdError, loadConfig } from "./config"
 import { forgetLintReport } from "./lint-report"
 import { runShellCommand } from "./process"
+import { runTsc } from "./typescript"
 
 export type { RunOptions } from "./process"
 export { runCommand, runSequence, runShellCommand } from "./process"
@@ -105,8 +106,8 @@ export function getBuiltinCommands(config: ResolvedConfig): Record<string, Built
     "format:check": { runFn: () => runFormat(true) },
     lint: { runFn: () => runLint(false) },
     "lint:check": { runFn: () => runLint(true) },
-    typecheck: { run: "tsc --noEmit" },
-    "ts-types": { run: "tsc --noEmit" },
+    typecheck: { runFn: () => runTsc(["--noEmit"]) },
+    "ts-types": { runFn: () => runTsc(["--noEmit"]) },
     test: { run: "vitest run" },
     "test:watch": { run: "vitest" },
     "test:coverage": { run: "vitest run --coverage" },
@@ -115,7 +116,7 @@ export function getBuiltinCommands(config: ResolvedConfig): Record<string, Built
     "build:watch": buildWatchCmd,
     dev: devCmd,
     preview: { run: "vite preview" },
-    compile: { run: "tsc" },
+    compile: { runFn: () => runTsc([]) },
   }
 }
 

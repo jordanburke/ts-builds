@@ -1,13 +1,22 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { delimiter, dirname, join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import type { LintReport } from "../../src/cli/lint-report"
 import type { TelemetryPayload } from "../../src/cli/telemetry"
 
-/** Runs the built CLI, with the real Oxlint and oxfmt, in a project that has installed them. */
+/** Runs the built CLI, with the real Oxlint and oxfmt that come with ts-builds. */
 const root = join(__dirname, "..", "..")
 const cli = join(root, "dist", "cli.js")
 const state = { dir: "" }
@@ -26,11 +35,22 @@ function write(path: string, content: string): void {
 const read = (path: string): string => readFileSync(join(state.dir, path), "utf-8")
 const report = (): LintReport => JSON.parse(read(".ts-builds/lint-report.json")) as LintReport
 
-const run = (...args: string[]): { status: number | null; output: string } => runWith({}, ...args)
+type Finished = { status: number | null; output: string }
+const run = (...args: string[]): Finished => runWith({}, ...args)
 
-function runWith(extra: NodeJS.ProcessEnv, ...args: string[]): { status: number | null; output: string } {
+const runWith = (extra: NodeJS.ProcessEnv, ...args: string[]): Finished => spawnCli(state.dir, extra, args)
+const runIn = (folder: string, ...args: string[]): Finished => spawnCli(join(state.dir, folder), {}, args)
+
+function spawnCli(cwd: string, extra: NodeJS.ProcessEnv, args: ReadonlyArray<string>): Finished {
   const env = { ...process.env, NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0", ...extra }
-  const result = spawnSync(process.execPath, [cli, ...args], { cwd: state.dir, encoding: "utf-8", env })
+  // The timeout is for a tool that hangs, which would otherwise hang the suite.
+  const result = spawnSync(process.execPath, [cli, ...args], {
+    cwd,
+    encoding: "utf-8",
+    env,
+    timeout: 20_000,
+    killSignal: "SIGKILL",
+  })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
 
@@ -42,10 +62,10 @@ function link(...names: string[]): void {
   })
 }
 
-describe('lint.tool "oxlint"', () => {
+describe("Oxlint, the default linter", () => {
   const setUp = (lint: object = {}, preset = "ts-builds/oxlint-functype"): void => {
-    link("ts-builds", "oxlint", "oxlint-tsgolint", "@typescript/native", "functype", ".bin")
-    write("ts-builds.config.json", JSON.stringify({ lint: { tool: "oxlint", ...lint } }))
+    link("ts-builds", "functype")
+    write("ts-builds.config.json", JSON.stringify({ lint }))
     write("oxlint.config.ts", `export { default } from "${preset}"\n`)
     write(
       "tsconfig.json",
@@ -119,7 +139,6 @@ export const c = [a, b] as any
   ])("sends the run without its active rules when Oxlint's --print-config %s", (_, printConfig) => {
     setUp()
     write("src/a.ts", "export const a = 1\n")
-    rmSync(join(state.dir, "node_modules/oxlint"))
     write("node_modules/oxlint/package.json", JSON.stringify({ version: "1.0.0", bin: { oxlint: "cli.cjs" } }))
     write(
       "node_modules/oxlint/cli.cjs",
@@ -188,7 +207,6 @@ export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
   })
 
   it.each([
-    ["Oxlint isn't installed", () => rmSync(join(state.dir, "node_modules/oxlint")), "pnpm add -D oxlint"],
     ["there is no config", () => rmSync(join(state.dir, "oxlint.config.ts")), "No Oxlint config found"],
     ["the config is broken", () => write("oxlint.config.ts", 'export default { rules: { "x/y": "error" } }'), "'x'"],
     ["no file matches", () => rmSync(join(state.dir, "src/a.ts")), "no files to lint"],
@@ -200,6 +218,53 @@ export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
     expect(output).toContain(message)
     expect(status).toBe(2)
     expect(report().fatal).toBe(true)
+  })
+
+  it("says what to do about an ESLint config, instead of linting without its rules", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    rmSync(join(state.dir, "oxlint.config.ts"))
+    write("eslint.config.mjs", 'export { default } from "ts-builds/eslint-functype"\n')
+    const { status, output } = run("lint:check")
+    expect(status).toBe(2)
+    expect(output).toContain("doesn't read eslint.config.mjs")
+    expect(output).toContain('"lint": { "tool": "eslint" }')
+    expect(output).toContain("pnpm add -D eslint @eslint/js")
+    expect(report().fatal).toBe(true)
+  })
+
+  it("stops when an ESLint config sits beside the Oxlint one, until the project names its linter", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    write("eslint.config.mjs", "export default []\n")
+    const { status, output } = run("lint:check")
+    expect(status).toBe(2)
+    expect(output).toContain("both eslint.config.mjs and oxlint.config.ts")
+    expect(report().fatal).toBe(true)
+    write("ts-builds.config.json", JSON.stringify({ lint: { tool: "oxlint" } }))
+    expect(run("lint:check").status).toBe(0)
+  })
+
+  it.each([
+    ["an npm workspace root", "package.json", '{ "workspaces": ["packages/*"] }', 2],
+    ["a repo root", ".git/HEAD", "", 2],
+    ["a folder above the project", "README.md", "", 0],
+  ])("counts an ESLint config in %s as the project's own, or not", (_, marker, content, status) => {
+    setUp()
+    write(marker, content)
+    write("eslint.config.mjs", "export default []\n")
+    write("packages/a/.oxlintrc.json", "{}\n")
+    write("packages/a/package.json", '{ "name": "a" }\n')
+    write("packages/a/src/a.js", "export const a = 1\n")
+    expect(runIn("packages/a", "lint:check").status).toBe(status)
+  })
+
+  it("prefers the project's own Oxlint", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    write("node_modules/oxlint/package.json", JSON.stringify({ version: "1.0.0", bin: { oxlint: "cli.cjs" } }))
+    write("node_modules/oxlint/cli.cjs", 'console.log("the project\'s own"); process.exit(1)\n')
+    expect(run("lint:check")).toMatchObject({ status: 2, output: expect.stringContaining("project's own") as string })
   })
 
   it("rejects an unknown tool, and useProjectEslint beside oxlint", () => {
@@ -221,12 +286,57 @@ export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
   })
 })
 
-describe('format.tool "oxfmt"', () => {
+describe("typecheck", () => {
+  const fakeTsc = (name: string, version: string): void => {
+    write(`node_modules/${name}/package.json`, JSON.stringify({ version, bin: { tsc: "tsc.cjs" } }))
+    write(`node_modules/${name}/tsc.cjs`, `console.log("tsc ${version}")\n`)
+  }
+  const onPath = (): NodeJS.ProcessEnv => {
+    write("bin/tsc", '#!/bin/sh\necho "tsc from PATH"\n')
+    chmodSync(join(state.dir, "bin/tsc"), 0o755)
+    return { PATH: `${join(state.dir, "bin")}${delimiter}${process.env.PATH}` }
+  }
+
+  it("runs the project's own TypeScript, not the 7.1 that npm links as tsc", () => {
+    fakeTsc("typescript", "5.9.3")
+    expect(runWith(onPath(), "typecheck").output).toContain("tsc 5.9.3")
+    write("ts-builds.config.json", JSON.stringify({ validateChain: ["typecheck", "compile"] }))
+    expect(runWith(onPath(), "validate").output.match(/tsc 5\.9\.3/g)).toHaveLength(2)
+  })
+
+  it("leaves tsc to PATH in a project that lists @typescript/native", () => {
+    fakeTsc("typescript", "6.0.3")
+    const devDependencies = { "@typescript/native": "npm:typescript@^7.1.2" }
+    write("package.json", JSON.stringify({ name: "fixture", devDependencies }))
+    expect(runWith(onPath(), "typecheck").output).toContain("tsc from PATH")
+  })
+})
+
+describe("oxfmt, the default formatter", () => {
   const setUp = (): void => {
-    link("oxfmt")
-    write("ts-builds.config.json", `${JSON.stringify({ format: { tool: "oxfmt" } }, null, 2)}\n`)
     write("package.json", `${JSON.stringify({ name: "fixture", version: "1.0.0", type: "module" }, null, 2)}\n`)
   }
+
+  it("stops when a Prettier style of the project's own sits beside an oxfmt config, until it names its tool", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    write(".git/HEAD", "")
+    write(".prettierrc", '{ "semi": true }\n')
+    write(".oxfmtrc.json", "{}\n")
+    const { status, output } = run("format:check")
+    expect(status).toBe(2)
+    expect(output).toContain("and an oxfmt config")
+    write("ts-builds.config.json", '{ "format": { "tool": "oxfmt" } }\n')
+    expect(run("format:check").output).not.toContain("and an oxfmt config")
+  })
+
+  it("ignores a Prettier style above the project when the project has an oxfmt config", () => {
+    write(".prettierrc", '{ "semi": true }\n')
+    write("app/.git/HEAD", "")
+    write("app/.oxfmtrc.json", "{}\n")
+    write("app/a.ts", "export const a = 1;\n")
+    expect(runIn("app", "format:check").output).not.toContain("and an oxfmt config")
+  })
 
   it("formats in ts-builds' style, skips what Prettier skips, and leaves package.json's order alone", () => {
     setUp()
@@ -303,11 +413,5 @@ describe('format.tool "oxfmt"', () => {
     setUp()
     write(file, content)
     expect(run("format").status).toBe(2)
-  })
-
-  it("says how to install oxfmt when it's missing", () => {
-    setUp()
-    rmSync(join(state.dir, "node_modules/oxfmt"))
-    expect(run("format")).toMatchObject({ status: 2, output: expect.stringContaining("pnpm add -D oxfmt") as string })
   })
 })

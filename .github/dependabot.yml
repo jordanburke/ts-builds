@@ -12,6 +12,10 @@ updates:
           - "eslint*"
           - "@eslint/*"
           - "@typescript-eslint/*"
+      oxc:
+        patterns:
+          - "oxlint*"
+          - "oxfmt"
       vitest:
         patterns:
           - "vitest"

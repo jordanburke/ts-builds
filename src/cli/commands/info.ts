@@ -1,15 +1,11 @@
 export const bundledPackages = [
-  "@eslint/js",
   "@vitest/coverage-v8",
   "@vitest/ui",
-  "eslint",
-  "eslint-config-prettier",
-  "eslint-plugin-prettier",
-  "eslint-plugin-simple-import-sort",
-  "prettier",
+  "oxfmt",
+  "oxlint",
+  "oxlint-tsgolint",
   "ts-node",
   "typescript",
-  "typescript-eslint",
   "vitest",
 ] as const
 
@@ -23,7 +19,7 @@ USAGE:
   npx ts-builds [command]
 
 SETUP COMMANDS:
-  init      Initialize project: pnpm-workspace.yaml hoist patterns, functype eslint.config.mjs (default)
+  init      Initialize project: pnpm-workspace.yaml hoist patterns, functype oxlint.config.ts (default)
   config    Create ts-builds.config.json (use --force to overwrite)
   info      Show bundled packages you don't need to install
   cleanup   Remove redundant dependencies from package.json
@@ -32,9 +28,9 @@ SETUP COMMANDS:
 SCRIPT COMMANDS:
   validate      Run full validation chain (configurable)
   ci            Check-only validate for CI: format and lint check, never write
-  format        Format code with Prettier (--write)
+  format        Format code with oxfmt (or Prettier: format.tool)
   format:check  Check formatting without writing
-  lint          Lint and fix with ESLint
+  lint          Lint and fix with Oxlint (or ESLint: lint.tool)
   lint:check    Check lint without fixing
   lint:summary  Aggregate per-package lint totals (monorepo) [dir]
   typecheck     Run TypeScript type checking (tsc --noEmit)
@@ -69,7 +65,14 @@ CONFIGURATION:
     "buildMode": "vite"
   }
 
-  With custom ESLint plugins (e.g., eslint-plugin-react-hooks):
+  To keep ESLint and Prettier, which you install yourself:
+  {
+    "srcDir": "./src",
+    "lint": { "tool": "eslint" },
+    "format": { "tool": "prettier" }
+  }
+
+  With your own ESLint, on any major:
   {
     "srcDir": "./src",
     "lint": {

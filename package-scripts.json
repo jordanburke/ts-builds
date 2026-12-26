@@ -12,23 +12,23 @@
       "required": false
     },
     "format": {
-      "command": "prettier --write .",
-      "description": "Format all code with Prettier",
+      "command": "ts-builds format",
+      "description": "Format all code with oxfmt",
       "required": true
     },
     "format:check": {
-      "command": "prettier --check .",
-      "description": "Check Prettier formatting without writing",
+      "command": "ts-builds format:check",
+      "description": "Check formatting without writing",
       "required": true
     },
     "lint": {
       "command": "ts-builds lint",
-      "description": "Lint and auto-fix with ESLint",
+      "description": "Lint and auto-fix with Oxlint",
       "required": true
     },
     "lint:check": {
       "command": "ts-builds lint:check",
-      "description": "Check ESLint without fixing",
+      "description": "Check lint without fixing",
       "required": true
     },
     "test": {
@@ -91,7 +91,7 @@
     "example": {
       "scripts": {
         "validate": "pnpm format && pnpm lint && pnpm test && pnpm build",
-        "format": "prettier --write .",
+        "format": "ts-builds format",
         "lint": "ts-builds lint",
         "test": "vitest run",
         "build": "ts-builds build"
