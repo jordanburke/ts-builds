@@ -223,7 +223,7 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **Oxlint has its own implementation of most rules,** so it can report a little more or less than ESLint. Run both once when you switch, and remove disable comments for rules Oxlint doesn't run, such as `prettier/prettier`: it warns that they do nothing.
 - **`prefer-optional-chain` is off.** Oxlint's version is experimental, and reports conditions that `?.` would change. To run it anyway, set `"typescript/prefer-optional-chain": "error"`.
 - **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
-- `lint.includeTests`, `lint.maxWarnings` and `lint:summary` work as with ESLint. Lint telemetry isn't sent, and the lint report doesn't count silenced or fixable findings.
+- `lint.includeTests`, `lint.maxWarnings`, `lint:summary` and lint telemetry work as with ESLint, except that silenced and fixable findings are always 0, because Oxlint doesn't report them.
 - **Stay on ESLint** if you use `ts-builds/eslint-boundaries`, which hasn't been tried in Oxlint, or a plugin that doesn't run there. Many do, through `jsPlugins`.
 - `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
 
@@ -447,6 +447,15 @@ Each run sends one JSON object:
 - **`messages`:** each rule's counts split by the message id it reported. A message id is a fixed
   name in the rule's code, such as `preferOption`, not the message text. It shows which of a rule's
   messages fires or gets silenced. Left out when no finding had one.
+
+With Oxlint, the payload has the same shape, with these differences:
+
+- **`silenced` is always 0 and means "not known".** Oxlint doesn't report what a disable comment hid. `versions` names
+  `oxlint` instead of `eslint`, so a receiver can tell such a run apart. There are no `messages` either.
+- **Rules go out under their ESLint names,** such as `@typescript-eslint/no-explicit-any` for Oxlint's
+  `typescript/no-explicit-any`, so their history carries on after a switch.
+- **`enabled`** comes from the top level of the Oxlint config, and doesn't apply its `overrides`.
+- **`versions`** has only the plugins in `jsPlugins`. Oxlint's other rules are built in.
 
 #### Tracing findings to a line
 

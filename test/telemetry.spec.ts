@@ -12,6 +12,7 @@ import { Option } from "functype"
 
 import {
   activeConfig,
+  activeOxlintConfig,
   buildTelemetryPayload,
   detectAgent,
   fitTrace,
@@ -282,7 +283,7 @@ describe("buildTelemetryPayload", () => {
     fix: false,
     durationMs: 12.6,
     packageName: Option("@fixture/pkg"),
-    eslintVersion: "10.0.0",
+    linter: { name: "eslint" as const, version: "10.0.0" },
     dir: tmpdir(),
   }
 
@@ -390,11 +391,59 @@ const samplePayload = (): TelemetryPayload =>
       fix: false,
       durationMs: 1,
       packageName: Option("@fixture/pkg"),
-      eslintVersion: "10.0.0",
+      linter: { name: "eslint" as const, version: "10.0.0" },
       dir: tmpdir(),
     },
     {},
   )
+
+describe("an Oxlint run", () => {
+  const printed = {
+    jsPlugins: [{ name: "functype", specifier: "/home/someone/eslint-plugin-functype/dist/oxlint.js" }, "bad", {}],
+    rules: {
+      "no-var": "deny",
+      "no-unused-vars": ["deny", { args: "none" }],
+      "typescript/no-explicit-any": "deny",
+      "typescript/unbound-method": "allow",
+      "functype/prefer-fold": ["warn", { checkGuards: true }],
+    },
+  }
+
+  it("reads the rules that are on under their ESLint names, and only the plugins it loads from npm", () => {
+    const active = activeOxlintConfig(printed)
+    expect(active.enabled).toEqual({
+      "@typescript-eslint/no-explicit-any": "error",
+      "@typescript-eslint/no-unused-vars": "error",
+      "functype/prefer-fold": "warn",
+    })
+    expect(active.plugins.map((p) => p.name)).toEqual(["eslint-plugin-functype"])
+    expect(activeOxlintConfig("not a config")).toEqual({ plugins: [], enabled: {} })
+  })
+
+  it("sends Oxlint's version and file count, and no version for an ESLint plugin that didn't run", () => {
+    const payload = buildTelemetryPayload(
+      {
+        results: [result({ messages: [message("@typescript-eslint/no-explicit-any", 2)] })],
+        fileCount: 40,
+        fix: false,
+        durationMs: 1,
+        packageName: Option("@fixture/pkg"),
+        linter: { name: "oxlint", version: "1.99.0" },
+        dir: process.cwd(),
+      },
+      {},
+      Option(activeOxlintConfig(printed)),
+    )
+    expect(payload.files).toBe(40)
+    expect(payload.versions).toMatchObject({ oxlint: "1.99.0" })
+    expect(Object.keys(payload.versions)).toEqual(
+      expect.arrayContaining(["oxlint-tsgolint", "typescript", "eslint-plugin-functype"]),
+    )
+    expect(payload.versions).not.toHaveProperty("eslint")
+    expect(payload.versions).not.toHaveProperty("@typescript-eslint/eslint-plugin")
+    expect(JSON.stringify(payload)).not.toContain("/home/someone")
+  })
+})
 
 describe("sendTelemetry", () => {
   it("POSTs the payload as JSON and reports success", async () => {
@@ -442,7 +491,7 @@ describe("reportLintTelemetry", () => {
     fix: false,
     durationMs: 1,
     packageName: Option("@fixture/pkg"),
-    eslintVersion: "10.0.0",
+    linter: { name: "eslint" as const, version: "10.0.0" },
     dir: tmpdir(),
   }
 
@@ -688,7 +737,7 @@ describe("gitTrace", () => {
       fix: false,
       durationMs: 1,
       packageName: Option("pkg"),
-      eslintVersion: "10.0.0",
+      linter: { name: "eslint" as const, version: "10.0.0" },
       dir: root,
     }
     const plain = buildTelemetryPayload(run, {})

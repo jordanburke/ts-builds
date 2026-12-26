@@ -6,6 +6,12 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+### Added
+
+- **Lint telemetry works with Oxlint.** With `"lint": { "tool": "oxlint" }`, `TS_BUILDS_TELEMETRY=1` now sends each run,
+  where it silently sent nothing before. Rules keep their ESLint names, so counts carry on after a switch. `silenced` is
+  always 0, because Oxlint doesn't report what a disable comment hid. See "Lint telemetry" in the README.
+
 ## 5.1.1 (2026-12-25)
 
 ### Changed

@@ -2,6 +2,8 @@ import { createRequire } from "node:module"
 
 import functypePlugin from "eslint-plugin-functype"
 
+import { oxlintRuleName } from "./oxlint-rule-names"
+
 /* eslint-disable functype/prefer-list -- Oxlint's own config type takes mutable arrays, and a readonly one isn't assignable to it. */
 type Severity = "off" | "warn" | "error"
 type RuleSetting = Severity | [Severity, ...unknown[]]
@@ -167,18 +169,6 @@ const TEST_FILES = ["**/*.{test,spec}.{ts,tsx,mts,cts}", "**/test/**", "**/tests
 
 const TYPESCRIPT_FILES = ["**/*.ts", "**/*.tsx", "**/*.mts", "**/*.cts"]
 const JAVASCRIPT_FILES = ["**/*.js", "**/*.jsx", "**/*.mjs", "**/*.cjs"]
-
-/** Rules typescript-eslint extends that Oxlint implements once, under the core name. */
-const IN_OXLINT_CORE = ["no-array-constructor", "no-unused-expressions", "no-unused-vars"]
-
-const TYPESCRIPT_ESLINT = "@typescript-eslint/"
-
-/** Oxlint's name for an ESLint rule. */
-export const oxlintRuleName = (rule: string): string => {
-  if (!rule.startsWith(TYPESCRIPT_ESLINT)) return rule
-  const name = rule.slice(TYPESCRIPT_ESLINT.length)
-  return IN_OXLINT_CORE.includes(name) ? name : `typescript/${name}`
-}
 
 /** ESLint rules under Oxlint's names. Prettier's is dropped: `format` checks formatting. */
 const fromEslint = (rules: Readonly<Record<string, unknown>> | undefined): Rules =>

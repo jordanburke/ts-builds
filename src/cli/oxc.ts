@@ -7,6 +7,7 @@ import { styleText } from "node:util"
 import type { ESLint } from "eslint"
 import { type Either, Left, Option, Right, Try } from "functype"
 
+import { eslintRuleName } from "../oxlint-rule-names"
 import { targetDir } from "./config"
 
 /** What to install for each tool. They aren't bundled: they're large, and only projects that opt in need them. */
@@ -124,6 +125,16 @@ export function toEslintResults(output: OxlintOutput, dir: string = targetDir): 
     },
   )
 }
+
+/** Results with rules under their ESLint names. Telemetry sends these, so a rule keeps its history across linters. */
+export const withEslintRuleNames = (results: ReadonlyArray<ESLint.LintResult>): ReadonlyArray<ESLint.LintResult> =>
+  results.map((result) => ({
+    ...result,
+    messages: result.messages.map((message) => ({
+      ...message,
+      ruleId: message.ruleId === null ? null : eslintRuleName(message.ruleId),
+    })),
+  }))
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`
 
