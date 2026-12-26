@@ -37,7 +37,6 @@ import {
   toEslintResults,
   withEslintRuleNames,
 } from "../oxc"
-import { findWorkspaceRoot } from "../pnpm11"
 import { runCommand } from "../process"
 import { reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
 import { runTsc } from "../typescript"
@@ -196,6 +195,17 @@ function isWorkspaceRoot(dir: string): boolean {
     )
 }
 
+/** The folder a config has to be in, or under, to be the project's own: the workspace's, else the repo's. */
+function projectRoot(): string {
+  const dirs = ancestorDirs(targetDir)
+  return dirs
+    .find((dir) => isWorkspaceRoot(dir))
+    .orElse(() => dirs.find((dir) => existsSync(join(dir, ".git"))))
+    .getOrElse(() => targetDir)
+}
+
+const isInProject = (path: string): boolean => !cwdEscapesPackageRoot(path, projectRoot())
+
 /**
  * The enclosing workspace root's `.prettierignore`, when `startDir` is a package inside a workspace
  * and that file exists. Exported for testing.
@@ -347,7 +357,7 @@ async function runOxfmt(check: boolean, toolSet: boolean): Promise<number> {
     return 2
   }
   const hasConfig = nearestOxcConfig("oxfmt").isSome()
-  const prettierConfig = hasConfig && toolSet ? Option.none<string>() : ownPrettierConfig()
+  const prettierConfig = ownPrettierConfig().filter((path) => !hasConfig || (!toolSet && isInProject(path)))
   if (prettierConfig.isSome()) {
     // Formatting with ts-builds' style would silently drop the project's.
     prettierConfig.forEach((path) =>
@@ -527,20 +537,18 @@ export function warningLimitMessage(
 
 /**
  * An ESLint config beside an Oxlint one, when the project hasn't said which linter it uses. Running Oxlint would
- * drop the ESLint rules without a word, so it has to say. Above the workspace root doesn't count.
+ * drop the ESLint rules without a word, so it has to say. A config above the project doesn't count.
  */
-const twoLintConfigs = (config: ResolvedConfig, oxlintConfig: string): Option<string> => {
-  const root = findWorkspaceRoot(targetDir).getOrElse(() => targetDir)
-  return config.lint.toolSet
+const twoLintConfigs = (config: ResolvedConfig, oxlintConfig: string): Option<string> =>
+  config.lint.toolSet
     ? Option.none<string>()
     : nearestEslintConfig(targetDir)
-        .filter((path) => !cwdEscapesPackageRoot(path, root))
+        .filter(isInProject)
         .map(
           (path) =>
             `✗ This project has both ${relative(targetDir, path)} and ${relative(targetDir, oxlintConfig)}. Delete the ` +
             `one you don't use, or name the linter in ts-builds.config.json: "lint": { "tool": "oxlint" } or "eslint".`,
         )
-}
 
 /** Without a config Oxlint runs its own defaults, so lint would pass with none of the preset's rules on. */
 const noOxlintConfig = (): string =>

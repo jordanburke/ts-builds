@@ -1,10 +1,11 @@
 // ESLint FP config: Base + strict TypeScript rules from eslint-config-functype
 import js from "@eslint/js"
-import functypeConfig from "eslint-config-functype"
 import prettierRecommended from "eslint-plugin-prettier/recommended"
 import simpleImportSort from "eslint-plugin-simple-import-sort"
 import globals from "globals"
 import tseslint from "typescript-eslint"
+
+import functypeRules from "./dist/eslint-functype-rules.js"
 
 export default [
   {
@@ -38,9 +39,9 @@ export default [
       },
     },
     rules: {
-      ...functypeConfig.configs.recommended.rules,
+      ...functypeRules.rules,
     },
   },
   // Last, so it wins over the rules above, and a consumer's own blocks after it win over it.
-  functypeConfig.configs.testOverrides,
+  functypeRules.testOverrides,
 ]

@@ -14,7 +14,7 @@ export const OXLINT_FUNCTYPE_PRESET = "ts-builds/oxlint-functype"
 
 /** What a project that lints with ESLint installs: ESLint, and what ts-builds' ESLint presets load. */
 export const ESLINT_INSTALL =
-  "pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-functype eslint-config-prettier " +
+  "pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier " +
   "eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier"
 
 /** The modules that bring functype rules: the preset, or the plugin a config sets up by hand. */

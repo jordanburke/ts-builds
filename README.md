@@ -196,10 +196,10 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
 - `lint.includeTests`, `lint.maxWarnings`, `lint:summary` and lint telemetry work as with ESLint, except that silenced and fixable findings are always 0, because Oxlint doesn't report them.
 - **Stay on ESLint** if you use `ts-builds/eslint-boundaries`, which hasn't been tried in Oxlint, or a plugin that doesn't run there. Many do, through `jsPlugins`.
-- **A list of known findings carries over.** Rename `eslint-suppressions.json` to `oxlint-suppressions.json`: Oxlint 1.99 reads the same format, though its `--help` doesn't mention it yet. Pin Oxlint, and check that a new finding still fails after each upgrade.
+- **A list of known findings carries over.** Rename `eslint-suppressions.json` to `oxlint-suppressions.json`: Oxlint 1.99 reads the same format, though its `--help` doesn't mention it yet. Rules in it go by their Oxlint names, so `@typescript-eslint/x` becomes `typescript/x`. Pin Oxlint, and check that a new finding still fails after each upgrade.
 - `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
 - **`tsc` with npm.** ts-builds brings TypeScript 7.1 as `@typescript/native`, and npm links its `tsc` in `node_modules/.bin`, even over a version your project pins. `ts-builds typecheck` still runs your project's `typescript`, so only your own scripts notice: call `node node_modules/typescript/bin/tsc` there. A project that lists `@typescript/native` itself gets 7.1 in both.
-- **With pnpm's `hoist: false`,** add `"@typescript/native": "npm:typescript@^7.1.2"` to your project. The functype rules can't find ts-builds' copy, and lint says so.
+- **With pnpm's `hoist: false`,** add `"@typescript/native": "npm:typescript@^7.1.2"` to your project. The functype rules can't find ts-builds' copy, and lint says so. `ts-builds typecheck` then runs 7.1 too.
 - **An ESLint config beside the Oxlint one stops `lint`,** until you delete one or set `lint.tool`.
 - Oxlint's JS plugins, which run the functype rules, are in alpha, and oxfmt is before 1.0. ts-builds pins oxfmt, so the style only changes with a ts-builds release.
 
@@ -221,7 +221,7 @@ Each is its own switch, so you can keep one without the other:
 Install them yourself, along with the plugins the `ts-builds/eslint*` presets load. For Prettier alone, `prettier` is enough:
 
 ```bash
-pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-functype eslint-config-prettier \
+pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier \
   eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier
 ```
 
@@ -648,7 +648,7 @@ export default defineArchitecture({
 It runs in ESLint, which you install along with the plugin and its resolver, at the versions ts-builds is tested with:
 
 ```bash
-pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-functype eslint-config-prettier \
+pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier \
   eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier \
   eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6
 ```

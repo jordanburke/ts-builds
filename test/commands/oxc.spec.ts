@@ -35,13 +35,17 @@ function write(path: string, content: string): void {
 const read = (path: string): string => readFileSync(join(state.dir, path), "utf-8")
 const report = (): LintReport => JSON.parse(read(".ts-builds/lint-report.json")) as LintReport
 
-const run = (...args: string[]): { status: number | null; output: string } => runWith({}, ...args)
+type Finished = { status: number | null; output: string }
+const run = (...args: string[]): Finished => runWith({}, ...args)
 
-function runWith(extra: NodeJS.ProcessEnv, ...args: string[]): { status: number | null; output: string } {
+const runWith = (extra: NodeJS.ProcessEnv, ...args: string[]): Finished => spawnCli(state.dir, extra, args)
+const runIn = (folder: string, ...args: string[]): Finished => spawnCli(join(state.dir, folder), {}, args)
+
+function spawnCli(cwd: string, extra: NodeJS.ProcessEnv, args: ReadonlyArray<string>): Finished {
   const env = { ...process.env, NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0", ...extra }
   // The timeout is for a tool that hangs, which would otherwise hang the suite.
   const result = spawnSync(process.execPath, [cli, ...args], {
-    cwd: state.dir,
+    cwd,
     encoding: "utf-8",
     env,
     timeout: 20_000,
@@ -241,6 +245,20 @@ export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
     expect(run("lint:check").status).toBe(0)
   })
 
+  it.each([
+    ["an npm workspace root", "package.json", '{ "workspaces": ["packages/*"] }', 2],
+    ["a repo root", ".git/HEAD", "", 2],
+    ["a folder above the project", "README.md", "", 0],
+  ])("counts an ESLint config in %s as the project's own, or not", (_, marker, content, status) => {
+    setUp()
+    write(marker, content)
+    write("eslint.config.mjs", "export default []\n")
+    write("packages/a/.oxlintrc.json", "{}\n")
+    write("packages/a/package.json", '{ "name": "a" }\n')
+    write("packages/a/src/a.js", "export const a = 1\n")
+    expect(runIn("packages/a", "lint:check").status).toBe(status)
+  })
+
   it("prefers the project's own Oxlint", () => {
     setUp()
     write("src/a.ts", "export const a = 1\n")
@@ -298,6 +316,27 @@ describe("oxfmt, the default formatter", () => {
   const setUp = (): void => {
     write("package.json", `${JSON.stringify({ name: "fixture", version: "1.0.0", type: "module" }, null, 2)}\n`)
   }
+
+  it("stops when a Prettier style of the project's own sits beside an oxfmt config, until it names its tool", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    write(".git/HEAD", "")
+    write(".prettierrc", '{ "semi": true }\n')
+    write(".oxfmtrc.json", "{}\n")
+    const { status, output } = run("format:check")
+    expect(status).toBe(2)
+    expect(output).toContain("and an oxfmt config")
+    write("ts-builds.config.json", '{ "format": { "tool": "oxfmt" } }\n')
+    expect(run("format:check").output).not.toContain("and an oxfmt config")
+  })
+
+  it("ignores a Prettier style above the project when the project has an oxfmt config", () => {
+    write(".prettierrc", '{ "semi": true }\n')
+    write("app/.git/HEAD", "")
+    write("app/.oxfmtrc.json", "{}\n")
+    write("app/a.ts", "export const a = 1;\n")
+    expect(runIn("app", "format:check").output).not.toContain("and an oxfmt config")
+  })
 
   it("formats in ts-builds' style, skips what Prettier skips, and leaves package.json's order alone", () => {
     setUp()

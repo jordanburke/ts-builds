@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 
+import functypeConfig from "eslint-config-functype"
 import { defineConfig } from "tsdown"
 
 const importSortLicense = readFileSync("node_modules/eslint-plugin-simple-import-sort/LICENSE", "utf-8").trim()
@@ -46,6 +47,26 @@ export default defineConfig([
     deps: { alwaysBundle: ["eslint-plugin-simple-import-sort"] },
     // Its license asks for the notice in every copy.
     banner: { js: `/*!\neslint-plugin-simple-import-sort\n\n${importSortLicense}\n*/` },
+    outputOptions: {
+      entryFileNames: "[name].js",
+    },
+  },
+  // The rules the ESLint presets take from eslint-config-functype, as data (see the source file).
+  {
+    entry: ["src/eslint-functype-rules.ts"],
+    format: ["esm"],
+    dts: false,
+    outDir: "dist",
+    sourcemap: false,
+    minify: false,
+    target: "es2022",
+    tsconfig: "tsconfig.json",
+    define: {
+      ESLINT_CONFIG_FUNCTYPE: JSON.stringify({
+        rules: functypeConfig.configs.recommended.rules,
+        testOverrides: functypeConfig.configs.testOverrides,
+      }),
+    },
     outputOptions: {
       entryFileNames: "[name].js",
     },

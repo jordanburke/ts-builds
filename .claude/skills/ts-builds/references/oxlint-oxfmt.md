@@ -75,7 +75,7 @@ Stay on ESLint, as described at the end, when the project:
 
 ## What to expect
 
-- **Known hits in `eslint-suppressions.json` carry over.** Rename it to `oxlint-suppressions.json`, one per linted folder as
+- **Known hits in `eslint-suppressions.json` carry over.** Rename it to `oxlint-suppressions.json`, and `@typescript-eslint/x` in it to `typescript/x`, one per linted folder as
   before, and add it to `.prettierignore`: Oxlint writes it with no final newline. Oxlint 1.99 reads it but leaves the
   feature out of `--help`, so pin Oxlint and check after each upgrade that a new hit fails. `lint` lowers a count by itself
   when a hit is fixed. Don't run the `--suppress-all` that Oxlint's error text suggests: it lets new hits in.
@@ -108,7 +108,7 @@ Stay on ESLint, as described at the end, when the project:
 2. Install what the presets load:
 
    ```bash
-   pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-functype eslint-config-prettier \
+   pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-prettier \
      eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier
    ```
 

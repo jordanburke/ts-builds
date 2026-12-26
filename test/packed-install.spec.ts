@@ -9,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest"
  * no ESLint or Prettier. The other specs run from this repo, whose own `node_modules` has all of them. Runs after
  * the build, as validate:bootstrap does.
  *
- * With npm the project also has an older `globals` and its own TypeScript. npm refuses an install when a peer range
+ * With npm the project also has an older `globals`, ESLint 8 (from typescript-eslint 7) and its own TypeScript. npm refuses an install when a peer range
  * doesn't fit, even an optional one, where pnpm warns. And npm links TypeScript 7.1 over the project's `tsc`.
  */
 const state = { scratch: "" }
@@ -28,7 +28,8 @@ const write = (path: string, content: string): void => {
 }
 
 const run = (command: string, ...args: string[]): { status: number | null; output: string } => {
-  const env = { ...process.env, PATH, NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0" }
+  // pnpm sets NODE_PATH to this repo's packages, where a dependency ts-builds forgot would be found.
+  const env = { ...process.env, PATH, NODE_PATH: "", NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0" }
   const { status, stdout, stderr } = spawnSync(command, args, { cwd: project(), encoding: "utf-8", env })
   return { status, output: `${stdout}${stderr}` }
 }
@@ -37,7 +38,11 @@ const cli = (...args: string[]): { status: number | null; output: string } =>
 
 const MANAGERS = [
   { manager: "pnpm", store: "node_modules/.pnpm", extra: {} },
-  { manager: "npm", store: "node_modules", extra: { globals: "16.5.0", typescript: "5.9.3" } },
+  {
+    manager: "npm",
+    store: "node_modules",
+    extra: { globals: "16.5.0", "typescript-eslint": "7.18.0", typescript: "5.9.3" },
+  },
 ]
 
 describe.each(MANAGERS)("a project that installs ts-builds with $manager", ({ manager, store, extra }) => {
@@ -52,7 +57,7 @@ describe.each(MANAGERS)("a project that installs ts-builds with $manager", ({ ma
           name: "fixture",
           type: "module",
           dependencies: { functype: "^2.0.0" },
-          devDependencies: { ...extra, "ts-builds": `file:${join(state.scratch, tarball)}` },
+          devDependencies: extra,
         },
         null,
         2,
@@ -63,8 +68,13 @@ describe.each(MANAGERS)("a project that installs ts-builds with $manager", ({ ma
       "tsconfig.json",
       '{ "extends": "ts-builds/tsconfig", "compilerOptions": { "rootDir": "src", "types": [] }, "include": ["src"] }\n',
     )
-    const install = run(manager, "install", "--prefer-offline")
-    if (install.status !== 0) throw new Error(install.output)
+    // The project first, then ts-builds. npm is stricter about adding to an install than about a fresh one.
+    const added = `ts-builds@file:${join(state.scratch, tarball)}`
+    const steps = [["install"], manager === "pnpm" ? ["add", "-D", added] : ["install", "-D", added]]
+    steps.forEach((args) => {
+      const { status, output } = run(manager, ...args, "--prefer-offline")
+      if (status !== 0) throw new Error(output)
+    })
     // pnpm links this only in some layouts. Without it, Oxlint needs ts-builds to say where tsgolint is.
     rmSync(project("node_modules/.bin/tsgolint"), { force: true })
     cli("init")
@@ -75,7 +85,10 @@ describe.each(MANAGERS)("a project that installs ts-builds with $manager", ({ ma
   it("doesn't get ESLint or Prettier", () => {
     const installed = readdirSync(project(store))
     expect(installed).toContainEqual(expect.stringMatching(/^oxlint(@|$)/))
-    expect(installed.filter((name) => /^(eslint|prettier|typescript-eslint)(@|$)/.test(name))).toEqual([])
+    // The npm project has an ESLint of its own.
+    const unwanted =
+      manager === "pnpm" ? /^(eslint|prettier|typescript-eslint)@/ : /^(prettier|eslint-plugin-prettier)$/
+    expect(installed.filter((name) => unwanted.test(name))).toEqual([])
     expect(existsSync(project("oxlint.config.ts"))).toBe(true)
   })
 
@@ -119,9 +132,10 @@ Promise.resolve(a + b)
   })
 
   it.each([
-    ["lint", "✗ ESLint is not installed"],
+    // The npm project has an ESLint of its own.
+    ...(manager === "pnpm" ? [["lint", "✗ ESLint is not installed"]] : []),
     ["format", "✗ Prettier is not installed"],
-  ])("says what to install when %s asks for the old tool", (step, message) => {
+  ])("says what to install when %s asks for the old tool", (step = "", message = "") => {
     write("ts-builds.config.json", '{ "lint": { "tool": "eslint" }, "format": { "tool": "prettier" } }\n')
     const { status, output } = cli(step)
     rmSync(project("ts-builds.config.json"))

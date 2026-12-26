@@ -122,9 +122,7 @@
   "peerDependencies": {
     "@eslint/js": "*",
     "eslint": "*",
-    "eslint-config-functype": "*",
     "eslint-config-prettier": "*",
-    "eslint-import-resolver-typescript": "*",
     "eslint-plugin-boundaries": "*",
     "eslint-plugin-prettier": "*",
     "eslint-plugin-simple-import-sort": "*",
@@ -141,13 +139,7 @@
     "eslint": {
       "optional": true
     },
-    "eslint-config-functype": {
-      "optional": true
-    },
     "eslint-config-prettier": {
-      "optional": true
-    },
-    "eslint-import-resolver-typescript": {
       "optional": true
     },
     "eslint-plugin-boundaries": {

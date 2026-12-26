@@ -26,13 +26,13 @@ const repo = process.cwd()
 const fixture = join(repo, "test", "fixtures", "architecture")
 
 /** What the README tells a project that uses the ESLint boundaries to install. */
-const { peerDependencies } = JSON.parse(readFileSync(join(repo, "package.json"), "utf-8")) as {
-  peerDependencies: Record<string, string>
+const { devDependencies } = JSON.parse(readFileSync(join(repo, "package.json"), "utf-8")) as {
+  devDependencies: Record<string, string>
 }
 const eslintPeers = Object.fromEntries(
   ["eslint", "typescript-eslint", "eslint-plugin-boundaries", "eslint-import-resolver-typescript"].map((name) => [
     name,
-    peerDependencies[name],
+    devDependencies[name],
   ]),
 )
 

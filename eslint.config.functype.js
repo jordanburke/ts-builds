@@ -1,12 +1,13 @@
 // ESLint Functype config: Base + FP rules + eslint-plugin-functype rules
 // Full functype support: prefer-option, prefer-either, prefer-fold, etc.
 import js from "@eslint/js"
-import functypeConfig from "eslint-config-functype"
 import functypePlugin from "eslint-plugin-functype"
 import prettierRecommended from "eslint-plugin-prettier/recommended"
 import simpleImportSort from "eslint-plugin-simple-import-sort"
 import globals from "globals"
 import tseslint from "typescript-eslint"
+
+import functypeRules from "./dist/eslint-functype-rules.js"
 
 export default [
   {
@@ -41,7 +42,7 @@ export default [
       },
     },
     rules: {
-      ...functypeConfig.configs.recommended.rules,
+      ...functypeRules.rules,
       ...functypePlugin.configs.recommended.rules,
       // functype 2.0 keeps value methods on shared prototypes, so a detached call such as
       // `xs.map(opt.getOrElse)` or `const { map } = opt` throws. An error, like every rule
@@ -52,13 +53,13 @@ export default [
     },
   },
   // Last, so they win over the rules above, and a consumer's own blocks after them win over them.
-  functypeConfig.configs.testOverrides,
+  functypeRules.testOverrides,
   functypePlugin.configs.tests,
   // Tests pass methods to `expect(obj.method)` without calling them, and a detached call that
   // throws fails the test run anyway, so unbound-method is off for test files.
   {
     name: "ts-builds/functype-tests",
-    files: functypeConfig.configs.testOverrides.files,
+    files: functypeRules.testOverrides.files,
     rules: { "@typescript-eslint/unbound-method": "off" },
   },
 ]
