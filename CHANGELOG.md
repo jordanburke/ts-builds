@@ -6,11 +6,14 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+## 5.2.0 (2026-12-26)
+
 ### Added
 
 - **Lint telemetry works with Oxlint.** With `"lint": { "tool": "oxlint" }`, `TS_BUILDS_TELEMETRY=1` now sends each run,
-  where it silently sent nothing before. typescript-eslint and functype rules keep their ESLint names, so counts carry on after a switch. `silenced` is
-  always 0, because Oxlint doesn't report what a disable comment hid. See "Lint telemetry" in the README.
+  where it silently sent nothing before. typescript-eslint and functype rules keep their ESLint names, so counts carry
+  on after a switch. `silenced` is always 0, because Oxlint doesn't report what a disable comment hid. See "Lint
+  telemetry" in the README.
 
 ## 5.1.1 (2026-12-25)
 
