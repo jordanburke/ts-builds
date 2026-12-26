@@ -452,10 +452,11 @@ With Oxlint, the payload has the same shape, with these differences:
 
 - **`silenced` is always 0 and means "not known".** Oxlint doesn't report what a disable comment hid. `versions` names
   `oxlint` instead of `eslint`, so a receiver can tell such a run apart. There are no `messages` either.
-- **Rules go out under their ESLint names,** such as `@typescript-eslint/no-explicit-any` for Oxlint's
-  `typescript/no-explicit-any`, so their history carries on after a switch.
+- **typescript-eslint rules go out under their ESLint names,** such as `@typescript-eslint/no-explicit-any` for Oxlint's
+  `typescript/no-explicit-any`, so their history carries on after a switch. Rules from
+  `jsPlugins` keep the names you gave them. Oxlint's other built-in plugins go out as Oxlint names them.
 - **`enabled`** comes from the top level of the Oxlint config, and doesn't apply its `overrides`.
-- **`versions`** has only the plugins in `jsPlugins`. Oxlint's other rules are built in.
+- **`versions`** adds `oxlint-tsgolint`, and has only the plugins in `jsPlugins`. Oxlint's other rules are built in.
 
 #### Tracing findings to a line
 

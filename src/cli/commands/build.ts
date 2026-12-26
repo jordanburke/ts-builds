@@ -21,13 +21,14 @@ import {
   nearestOxcConfig,
   notInstalled,
   oxcScript,
+  printOxlintConfig,
   readOxlintOutput,
   runScript,
   toEslintResults,
   withEslintRuleNames,
 } from "../oxc"
 import { runCommand } from "../process"
-import { installedVersion, reportLintTelemetry } from "../telemetry"
+import { installedVersion, reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
 
 const TRANSIENT_RM_ERRORS = Set.of("EBUSY", "EPERM", "ENOTEMPTY", "EMFILE")
 const RETRY_DELAYS_MS = [100, 250, 500, 1000]
@@ -533,7 +534,7 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
     packageName: packageJsonName(targetDir),
     linter: { name: "oxlint", version: installedVersion("oxlint", targetDir).getOrElse(() => "unknown") },
     dir: targetDir,
-    configFor: async () => JSON.parse((await runScript(script, ["--print-config"], true)).stdout) as unknown,
+    configFor: () => printOxlintConfig(script, TELEMETRY_TIMEOUT_MS),
   })
   return { report, toolCode: code === 0 ? 0 : 1 }
 }

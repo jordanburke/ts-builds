@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -111,6 +111,34 @@ export const c = [a, b] as any
     expect(json).not.toContain(state.dir)
     // The lint report keeps Oxlint's own names.
     expect(Object.keys(report().rules ?? {})).toContain("typescript/no-explicit-any")
+  })
+
+  it.each([
+    ["fails", 'console.error("print-config failed"); process.exit(1)'],
+    ["hangs", "setInterval(() => {}, 1000)"],
+  ])("sends the run without its active rules when Oxlint's --print-config %s", (_, printConfig) => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    rmSync(join(state.dir, "node_modules/oxlint"))
+    write("node_modules/oxlint/package.json", JSON.stringify({ version: "1.0.0", bin: { oxlint: "cli.cjs" } }))
+    write(
+      "node_modules/oxlint/cli.cjs",
+      `if (process.argv.includes("--print-config")) {
+  require("node:fs").writeFileSync("asked", "")
+  ${printConfig}
+} else console.log(JSON.stringify({ diagnostics: [], number_of_files: 1 }))
+`,
+    )
+    // Off, it doesn't ask for the config at all.
+    expect(run("lint:check")).toEqual({ status: 0, output: "" })
+    expect(existsSync(join(state.dir, "asked"))).toBe(false)
+    const { status, output } = runWith({ DO_NOT_TRACK: "", TS_BUILDS_TELEMETRY_DEBUG: "1" }, "lint:check")
+    expect(status).toBe(0)
+    expect(existsSync(join(state.dir, "asked"))).toBe(true)
+    expect(output).not.toContain("print-config failed")
+    const payload = JSON.parse(output.slice(output.indexOf("{"))) as TelemetryPayload
+    expect(payload).toMatchObject({ files: 1, rules: {} })
+    expect(payload).not.toHaveProperty("enabled")
   })
 
   it("fixes in fix mode, honours eslint-disable comments, and passes when clean", () => {

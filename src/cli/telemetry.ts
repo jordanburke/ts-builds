@@ -528,8 +528,9 @@ export function activeConfig(calculated: unknown): ActiveConfig {
 export function activeOxlintConfig(printed: unknown): ActiveConfig {
   const config = asRecord(printed)
   const plugins = Object.values(asRecord(config.jsPlugins)).flatMap((plugin) =>
-    asString(asRecord(plugin).name)
-      .flatMap((name) => pluginPackage(`${name}/rule`))
+    // Either a package name, or `{ name, specifier }`, whose name is only the prefix its rules get.
+    asString(plugin)
+      .orElse(() => asString(asRecord(plugin).name).flatMap((name) => pluginPackage(`${name}/rule`)))
       .filter((name) => name.length <= 214 && NPM_NAME.test(name))
       .map((name) => ({ name, metaVersion: Option.none<string>() }))
       .toArray(),

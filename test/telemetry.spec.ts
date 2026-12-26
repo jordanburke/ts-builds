@@ -399,7 +399,12 @@ const samplePayload = (): TelemetryPayload =>
 
 describe("an Oxlint run", () => {
   const printed = {
-    jsPlugins: [{ name: "functype", specifier: "/home/someone/eslint-plugin-functype/dist/oxlint.js" }, "bad", {}],
+    jsPlugins: [
+      { name: "functype", specifier: "/home/someone/eslint-plugin-functype/dist/oxlint.js" },
+      "eslint-plugin-x",
+      "./my.js",
+      {},
+    ],
     rules: {
       "no-var": "deny",
       "no-unused-vars": ["deny", { args: "none" }],
@@ -416,7 +421,7 @@ describe("an Oxlint run", () => {
       "@typescript-eslint/no-unused-vars": "error",
       "functype/prefer-fold": "warn",
     })
-    expect(active.plugins.map((p) => p.name)).toEqual(["eslint-plugin-functype"])
+    expect(active.plugins.map((p) => p.name)).toEqual(["eslint-plugin-functype", "eslint-plugin-x"])
     expect(activeOxlintConfig("not a config")).toEqual({ plugins: [], enabled: {} })
   })
 
