@@ -53,12 +53,12 @@ export type LintTool = "eslint" | "oxlint"
 export type FormatTool = "prettier" | "oxfmt"
 
 export interface FormatConfig {
-  /** What formats: `prettier` (default) or `oxfmt`, which you install yourself. */
+  /** What formats: `oxfmt` (default) or `prettier`, which you install yourself. */
   tool?: FormatTool
 }
 
 export interface LintConfig {
-  /** What lints: `eslint` (default) or `oxlint`, which you install yourself and which needs TypeScript 7.1. */
+  /** What lints: `oxlint` (default) or `eslint`, which you install yourself with the plugins the preset loads. */
   tool?: LintTool
   useProjectEslint?: boolean
   /** Lint `testDir` as well as `srcDir`, when it exists. Off by default; a later major turns it on. */
@@ -238,12 +238,13 @@ export function loadConfig(): ResolvedConfig {
     testDir: userConfig.testDir ?? "./test",
     buildMode: userConfig.buildMode ?? "tsdown",
     lint: {
-      tool: userConfig.lint?.tool ?? "eslint",
+      // `useProjectEslint` names the linter by itself.
+      tool: userConfig.lint?.tool ?? (userConfig.lint?.useProjectEslint === true ? "eslint" : "oxlint"),
       useProjectEslint: userConfig.lint?.useProjectEslint ?? false,
       includeTests: userConfig.lint?.includeTests ?? false,
       maxWarnings: Option(userConfig.lint?.maxWarnings),
     },
-    format: { tool: userConfig.format?.tool ?? "prettier" },
+    format: { tool: userConfig.format?.tool ?? "oxfmt" },
     size: userConfig.size ?? {},
     changelog: userConfig.changelog ?? {},
     commands,

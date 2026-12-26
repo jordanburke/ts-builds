@@ -17,13 +17,13 @@ This is a TypeScript library template designed to be cloned/forked for creating 
 
 ### Formatting
 
-- `pnpm format` - Format code with Prettier (write mode)
-- `pnpm format:check` - Check Prettier formatting without writing
+- `pnpm format` - Format code with oxfmt (write mode)
+- `pnpm format:check` - Check formatting without writing
 
 ### Linting
 
-- `pnpm lint` - Fix ESLint issues (write mode)
-- `pnpm lint:check` - Check ESLint issues without fixing
+- `pnpm lint` - Fix lint issues with Oxlint (write mode)
+- `pnpm lint:check` - Check lint without fixing
 
 ### Testing
 
@@ -98,9 +98,9 @@ recursion guard), so it would bump-and-tag without ever publishing.
 
 ### Code Quality Tools
 
-- **ESLint**: Flat config setup in `eslint.config.base.js` with TypeScript support
-- **Own lint config**: this repo lints its own `src/` with the functype preset (`eslint.config.js` re-exports `eslint.config.functype.js`), and `ts-builds.config.json`'s validate chain runs `lint:check` with `lint.maxWarnings: 0`, so any functype rule warning or error fails `pnpm validate` and CI. `tsconfig.json` (this repo's own, not the published `tsconfig.base.json`) turns on `noUncheckedIndexedAccess`, which is what makes record lookups typed as possibly missing. `test/` is not linted by the chain.
-- **Prettier**: Integrated with ESLint for consistent formatting
+- **Oxlint**: the default linter; presets in `src/oxlint-presets.ts`, checked against the ESLint twins in `eslint.config.{base,fp,functype}.js`
+- **Own lint config**: this repo lints its own `src/` with the functype preset (`oxlint.config.ts` re-exports the built preset, so bootstrap before you lint), and `ts-builds.config.json`'s validate chain runs `lint:check` with `lint.maxWarnings: 0`, so any functype rule warning or error fails `pnpm validate` and CI. `tsconfig.json` (this repo's own, not the published `tsconfig.base.json`) turns on `noUncheckedIndexedAccess`, which is what makes record lookups typed as possibly missing. `test/` is not linted by the chain.
+- **oxfmt**: the default formatter, with `oxfmt-config.json`
 - **Import Sorting**: Automatic import organization via `simple-import-sort`
 
 ### Package Configuration
@@ -127,7 +127,7 @@ This package includes a CLI for initializing projects and managing dependencies.
 ### Commands
 
 ```bash
-npx ts-builds          # init (default) - create pnpm-workspace.yaml, and eslint.config.mjs if missing
+npx ts-builds          # init (default) - create pnpm-workspace.yaml, and oxlint.config.ts if missing
 npx ts-builds help     # show help and usage
 npx ts-builds info     # list bundled packages
 npx ts-builds cleanup  # remove redundant deps from package.json
@@ -136,11 +136,9 @@ npx ts-builds cleanup --yes  # auto-confirm removal
 
 ### Bundled Packages
 
-The CLI's `info` command shows all 14 packages bundled with this config that users don't need to install:
+The CLI's `info` command shows the packages bundled with this config that users don't need to install:
 
-- eslint, prettier, typescript, typescript-eslint, vitest
-- @eslint/js, eslint-plugin-prettier, eslint-plugin-simple-import-sort
-- eslint-config-prettier (flagged by cleanup for consumer projects)
+- oxlint, oxlint-tsgolint, oxfmt, typescript, vitest
 - @vitest/coverage-v8, @vitest/ui
 - ts-node
 
@@ -174,9 +172,7 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 {
   "srcDir": "./src",
   "testDir": "./test",
-  "lint": {
-    "useProjectEslint": true
-  },
+  "lint": { "maxWarnings": 0 },
   "validateChain": ["format", "lint", "typecheck", "test", "build"]
 }
 ```
@@ -188,18 +184,16 @@ Create `ts-builds.config.json` in your project root to customize behavior:
 | `srcDir`                | string   | `"./src"`                                          | Source directory for linting                                   |
 | `testDir`               | string   | `"./test"`                                         | Test directory                                                 |
 | `buildMode`             | string   | `"tsdown"`                                         | Build tool: `"tsdown"` (libraries) or `"vite"` (SPAs)          |
-| `lint.tool`             | string   | `"eslint"`                                         | `"oxlint"` lints with the project's Oxlint                     |
-| `format.tool`           | string   | `"prettier"`                                       | `"oxfmt"` formats with the project's oxfmt                     |
-| `lint.useProjectEslint` | boolean  | `false`                                            | Use project's ESLint instead of bundled (for custom plugins)   |
+| `lint.tool`             | string   | `"oxlint"`                                         | `"eslint"` lints with the ESLint the project installs          |
+| `format.tool`           | string   | `"oxfmt"`                                          | `"prettier"` formats with the Prettier the project installs    |
+| `lint.useProjectEslint` | boolean  | `false`                                            | Spawn `npx eslint`, for another ESLint major; implies "eslint" |
 | `lint.includeTests`     | boolean  | `false`                                            | Also lint `testDir`, when it exists. A later major turns it on |
 | `lint.maxWarnings`      | number   | unset                                              | Fail lint past this many warnings, as `--max-warnings`         |
 | `validateChain`         | string[] | `["format", "lint", "typecheck", "test", "build"]` | Commands to run for validate                                   |
 | `commands`              | object   | `{}`                                               | Custom commands                                                |
 | `chains`                | object   | `{}`                                               | Named command chains                                           |
 
-**Using Custom ESLint Plugins:**
-
-If your project uses ESLint plugins not bundled with ts-builds (e.g., `eslint-plugin-react-hooks`), set `lint.useProjectEslint: true` to use your project's ESLint installation instead of the bundled version.
+**ESLint and Prettier** are optional peer dependencies. A project that keeps them sets `lint.tool` and `format.tool`, and installs what `ESLINT_INSTALL` in `src/cli/eslint-preset.ts` lists.
 
 **Using Vite for SPAs/React Apps:**
 
@@ -222,7 +216,7 @@ Requires `vite` as a peer dependency instead of `tsdown`.
 
 ### Format internals
 
-`ts-builds format` passes its own bundled `prettier-config.cjs` via `--config`, but **only** when
+With `format.tool: "prettier"`, `ts-builds format` passes its own `prettier-config.cjs` via `--config`, but **only** when
 the consumer has no prettier config of their own. `consumerHasPrettierConfig` walks from the cwd to
 the filesystem root checking every filename prettier discovers plus a `package.json` `prettier`
 key; the ancestor walk is what keeps a monorepo package inheriting the workspace root's config
@@ -248,9 +242,10 @@ The `cleanDir` helper lives in `src/cli/commands/build.ts` and is exported for t
 
 ### Lint reporting & aggregation
 
-`runLint` (`src/cli/commands/build.ts`) has two paths:
+`runLint` (`src/cli/commands/build.ts`) has three paths. All but the last write the sidecar and share its exit codes:
 
-- **Bundled (default, `useProjectEslint: false`)** — runs ESLint via its **Node API** (`import("eslint")` resolves ts-builds' own bundled eslint, because tsdown externalizes deps). One pass yields the stylish human output (via `loadFormatter`) **and** exact counts, which are written to a per-package sidecar `.ts-builds/lint-report.json`. `--fix` calls `ESLint.outputFixes`. stdout is drained (`writeAll`) before returning so the tail isn't truncated on a pipe under a task runner. Exit codes are **returned, never `process.exit`ed** (it runs in-process inside the `validate` chain): `1` iff `errorCount>0` or warnings exceed `lint.maxWarnings` (`lintExitCode`), `0` otherwise, `2` on a thrown config/no-files error — and a `fatal:true` sidecar is written so a stale prior report can't green-light CI. An invalid `lint.maxWarnings` (`maxWarningsProblem`) returns `2` before linting, on both paths, and on the bundled path writes the `fatal` sidecar too, so an older passing report can't green-light `lint:summary`. `lint:summary` doesn't apply the limit; it gates on errors and fatal reports. The project path passes the limit as `--max-warnings`.
+- **Oxlint (the default)** — `lintWithOxlint` runs `oxlint -f json` and turns the diagnostics into ESLint-shaped results (`src/cli/oxc.ts`).
+- **ESLint (`lint.tool: "eslint"`)** — runs the ESLint the project installed, via its **Node API** (`import("eslint")` resolves through ts-builds' optional peer). One pass yields the stylish human output (via `loadFormatter`) **and** exact counts, which are written to a per-package sidecar `.ts-builds/lint-report.json`. `--fix` calls `ESLint.outputFixes`. stdout is drained (`writeAll`) before returning so the tail isn't truncated on a pipe under a task runner. Exit codes are **returned, never `process.exit`ed** (it runs in-process inside the `validate` chain): `1` iff `errorCount>0` or warnings exceed `lint.maxWarnings` (`lintExitCode`), `0` otherwise, `2` on a thrown config/no-files error — and a `fatal:true` sidecar is written so a stale prior report can't green-light CI. An invalid `lint.maxWarnings` (`maxWarningsProblem`) returns `2` before linting, on every path, and on the first two writes the `fatal` sidecar too, so an older passing report can't green-light `lint:summary`. `lint:summary` doesn't apply the limit; it gates on errors and fatal reports. The project path passes the limit as `--max-warnings`.
 - **Project (`useProjectEslint: true`)** — keeps the `npx eslint` spawn; writes **no** sidecar and prints no warning (those packages just don't appear in the summary).
 
 `src/cli/lint-report.ts` owns the `LintReport` type + write/build helpers (imports `config.ts` only — no cycle). `src/cli/commands/lint-summary.ts` owns `ts-builds lint:summary`: a hand-rolled recursive walk (not experimental `fs.glob`) finds every `.ts-builds/lint-report.json` (skips `node_modules`/`dist`/`lib`/`coverage`/hidden dirs, no symlinks), aggregates, prints a padded table + grand total, and exits nonzero iff aggregate errors > 0, any package is `fatal`, **or zero sidecars were found** (an empty sweep must not pass CI). It re-runs nothing — pure reads. The pure functions (`findLintReports`, `aggregateLintReports`, `formatLintSummaryTable`, `lintSummaryExitCode`) are exported for tests.
@@ -282,14 +277,14 @@ pnpm 11 secure defaults are intentionally left ON:
 ### functype enforcement
 
 `ts-builds/eslint` keeps its meaning (the base, no functype rules), so the default moved instead:
-`init` scaffolds `eslint.config.mjs` with `ts-builds/eslint-functype`, and `config` writes
+`init` scaffolds `oxlint.config.ts` with `ts-builds/oxlint-functype`, and `config` writes
 `lint.maxWarnings: 0`. `init` never edits an existing config. It counts one above it as the
 project's own only up to the workspace root.
 
 `doctor` has two checks (`src/cli/functype-checks.ts`), run only when `functype` is in
 `dependencies` or `peerDependencies`. Both are errors:
 
-- **Preset** (`src/cli/eslint-preset.ts`): the nearest `eslint.config.*`, looking up as ESLint does,
+- **Preset** (`src/cli/eslint-preset.ts`): the nearest config of the linter `lint.tool` names, looking up as it does,
   imports the base preset and neither the functype one nor `eslint-plugin-functype`. Imports come from TypeScript's
   `preProcessFile`, not a regex, so a preset named in a comment doesn't count, and relative imports
   are followed, with or without an extension. `ts-builds/eslint-fp` alone is not reported.
@@ -381,13 +376,24 @@ Both `--fix` additions preserve existing `pnpm-workspace.yaml` content, never
 duplicate a top-level key, and are idempotent. The release-age detection lives
 behind an injectable probe (`PnpmReleaseAgeProbe`) for testability.
 
-### Oxlint and oxfmt (opt-in)
+### Oxlint and oxfmt
 
-`lint.tool: "oxlint"` and `format.tool: "oxfmt"` pick the tool; `src/cli/oxc.ts` finds and runs it, and
+They are the defaults, over `lint.tool: "eslint"` and `format.tool: "prettier"`. `src/cli/oxc.ts` finds and runs it, and
 `src/oxlint-presets.ts` holds the three presets.
 
-- **The tools are optional peer dependencies,** not bundled. They're large, and the functype plugin looks
-  for TypeScript 7.1 from the project, where pnpm wouldn't expose a copy bundled here.
+- **The tools are dependencies, and ESLint and Prettier are optional peers.** A project's own copy of Oxlint or
+  oxfmt wins (`packageJsonOf`). Nothing here may depend on a package with a required `eslint` peer, because npm and
+  pnpm would install ESLint for everyone. `test/packed-install.spec.ts` installs the tarball and checks.
+- **`eslint-plugin-simple-import-sort` is built into `dist`** for that reason: its `eslint` peer is required. Its
+  license goes in the banner (`tsdown.config.ts`).
+- **`OXLINT_TSGOLINT_PATH` is set for Oxlint** (`oxlintEnv`). Oxlint looks for tsgolint only in the project's
+  `node_modules/.bin`, where pnpm doesn't put ours.
+- **The functype plugin finds TypeScript 7.1** as `@typescript/native`, from the project and then from its own
+  folder, which works through pnpm's default hoisting into `node_modules/.pnpm/node_modules`. A project with
+  `hoist: false` has to install it.
+- **oxfmt is pinned exactly.** Before 1.0, a minor can change the style.
+- **An ESLint config with no Oxlint config is an error** that says how to move or how to stay. Linting with a
+  preset would silently drop the project's rules.
 - **The presets are lists, checked against ESLint.** Loading ESLint to derive them would cost more than the
   lint. `test/oxlint-presets.spec.ts` compares them with what ESLint computes, so a dependency bump that adds
   a rule fails there. Add the rule, or list it in `NOT_IN_OXLINT` with the reason.
@@ -433,10 +439,11 @@ fail, with one exception, noted under the resolver:
   from importing test files.
 - **`deny`** expands a core-module entry to both spellings (`fs` and `node:fs`), because the plugin
   matches a module source literally. It's placed last, since later policies override earlier ones.
-- **`unrs-resolver` `^1.13.0`** is a direct dependency, though nothing imports it. The resolver
+- **`unrs-resolver` `^1.13.0`** is a dev dependency, though nothing imports it. The resolver
   asks for `^1.7.11`, and 1.12.x has a `postinstall` script, so an install that lands on 1.12.x
   fails every pnpm version's strict build check with `ERR_PNPM_IGNORED_BUILDS`. 1.13.0 has no
-  script, and the direct dependency pulls it into the graph.
+  script, and the dev dependency pulls it into the graph. It was a dependency while the resolver was one; now
+  consumers install the resolver, and a fresh install gets 1.13 or later.
 - **`ts-builds/no-boundaries-disable`** reads directives from ESLint's own parse,
   `sourceCode.getDisableDirectives()` and `sourceCode.applyInlineConfig()`, never from the
   comment text. Five review rounds each found a comment shape a hand parser or text scan missed:
@@ -479,7 +486,7 @@ An in-process `cwd` option doesn't move `process.cwd()` and gave a false green. 
 - a `--cwd-root` harness check that the working directory really varies.
 
 `test/architecture-packed.spec.ts` packs ts-builds and installs the tarball into a copy of the
-fixture outside the repo, hoisting only `eslint` and `typescript-eslint`. Inside the repo, Node
+fixture outside the repo, with the ESLint packages a consumer installs and nothing hoisted. Inside the repo, Node
 walks up into this repo's `node_modules`, so only the packed install shows a consumer needs
 nothing else. Both specs check against `EXPECTED` in `test/architecture-expected.ts`, so the
 packed spec doesn't depend on the in-repo install. Its consumer install has no lockfile and
@@ -540,7 +547,7 @@ scratch copy of the fixture first:
   case-insensitive disk, `file:../B` as the workspace. A symlinked alias is refused as well, so the
   policy doesn't depend on how pnpm installs it. The first version listed forbidden workspace folders instead, and
   review broke it twice: a second hop through a folder beside them (`data/x.ts → ../other/y.ts →
-anything`), and a disallowed workspace nested inside an allowed one. Permit named folders, never
+  anything`), and a disallowed workspace nested inside an allowed one. Permit named folders, never
   a whole workspace folder. `own-dirs-test-file:<ws>` refuses `*.test.*` files inside the permitted
   `src` folders, which a path prefix can't. `own-dirs-undeclared:<ws>` is `dependencyTypes`
   `npm-no-pkg`; dependency-cruiser checks a file against its nearest `package.json`, which is why
@@ -570,5 +577,5 @@ A `commands["validate:X"]` entry whose `cwd:` escapes the package root (parent t
 - `test/*.spec.ts` - Test files using Vitest
 - `tsdown.config.ts` - Build configuration
 - `vitest.config.ts` - Test configuration with coverage settings
-- `eslint.config.base.js` - Linting rules and TypeScript integration
+- `src/oxlint-presets.ts` - The lint rules; `eslint.config.{base,fp,functype}.js` are the ESLint twins
 - `STANDARDIZATION_GUIDE.md` - Instructions for applying this pattern to other projects

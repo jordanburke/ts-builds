@@ -99,11 +99,7 @@ function checkMajor(dir: string, { field, range }: Declaration, targets: List<Fu
 }
 
 /** Doctor's functype checks. Empty for a package that doesn't declare functype. */
-export async function checkFunctype(
-  dir: string,
-  pkg: DependencyFields,
-  tool: LintTool = "eslint",
-): Promise<List<CheckResult>> {
+export async function checkFunctype(dir: string, pkg: DependencyFields, tool: LintTool): Promise<List<CheckResult>> {
   const declarations = functypeDeclarations(pkg)
   if (declarations.isEmpty) return List.empty<CheckResult>()
   const targets = installedFunctypeTargets(dir)

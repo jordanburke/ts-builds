@@ -6,15 +6,21 @@ import { Try } from "functype"
 
 import type { TsBuildsConfig } from "../config"
 import { cwdEscapesPackageRoot, loadConfig, targetDir } from "../config"
-import { eslintConfigImports, linterFor, type LinterSetup } from "../eslint-preset"
+import {
+  ESLINT_INSTALL,
+  eslintConfigImports,
+  linterFor,
+  type LinterSetup,
+  nearestEslintConfig,
+  OXLINT_BASE_PRESET,
+} from "../eslint-preset"
 import type { DependencyFields } from "../functype-checks"
 import { functypeDeclarations, usesBasePresetOnly } from "../functype-checks"
 import { findWorkspaceRoot } from "../pnpm11"
 
-// `globals` is imported by the standard flat eslint.config.js but isn't matched
-// by `*eslint*`, so without hoisting it the config fails to resolve at the repo
-// root under pnpm's strict linking (ERR_MODULE_NOT_FOUND on a clean install).
-const hoistPatterns: ReadonlyArray<string> = ["*eslint*", "*prettier*", "*vitest*", "typescript", "globals"]
+// The tools ts-builds brings, so package scripts, git hooks and editors can run them directly. ESLint and
+// Prettier aren't here: a project that uses them installs them itself.
+const hoistPatterns: ReadonlyArray<string> = ["*oxlint*", "oxfmt", "*vitest*", "typescript"]
 
 function renderHoistBlock(): string {
   return `publicHoistPattern:\n${hoistPatterns.map((p) => `  - "${p}"`).join("\n")}\n`
@@ -53,6 +59,12 @@ function ensureLintConfig(linter: LinterSetup, existing: Option<string>): Promis
     () => {
       writeFileSync(join(targetDir, linter.configFile), linter.configSource)
       console.log(`✓ Created ${linter.configFile} with the ${linter.functype} preset`)
+      if (linter.base === OXLINT_BASE_PRESET) {
+        nearestEslintConfig(targetDir).forEach((path) => {
+          console.log(`! ${relative(targetDir, path)} is no longer read. Move its own rules to ${linter.configFile},`)
+          console.log(`  or keep ESLint: set "lint": { "tool": "eslint" } and run '${ESLINT_INSTALL}'`)
+        })
+      }
       if (!declaresFunctype()) {
         console.log(`  Its rules expect functype: run 'pnpm add functype', or import ${linter.base} to opt out`)
       }
@@ -80,7 +92,7 @@ export async function init(): Promise<void> {
   ensureWorkspaceHoistPatterns()
   await ensureLintConfig(linter, lintConfig)
 
-  console.log("\nDone! Your project is configured to hoist CLI binaries from peer dependencies.")
+  console.log("\nDone! Your project is configured to hoist the CLI tools ts-builds brings.")
   console.log("\nNext steps:")
   console.log("  - Run 'npx ts-builds config' to create a config file")
   console.log("  - Run 'npx ts-builds info' to see bundled packages")
@@ -109,14 +121,14 @@ Configuration options:
   srcDir         Source directory for linting (default: "./src")
   testDir        Test directory (default: "./test"); linted with lint.includeTests
   buildMode      "tsdown" (default, libraries) or "vite" (SPAs/React apps)
-  lint           Lint settings: { "maxWarnings": 0, "useProjectEslint": true, "includeTests": true }
-                 { "tool": "oxlint" } lints with Oxlint, which you install yourself
-  format         { "tool": "oxfmt" } formats with oxfmt, which you install yourself
+  lint           Lint settings: { "maxWarnings": 0, "includeTests": true }
+                 { "tool": "eslint" } lints with ESLint instead of Oxlint; you install it yourself
+  format         { "tool": "prettier" } formats with Prettier instead of oxfmt; you install it yourself
   validateChain  Commands to run for validate (default shown above)
   commands       Custom commands: { "name": "shell command" }
   chains         Named chains: { "validate:fast": ["format", "lint"] }
 
-Example with custom ESLint plugins:
+Example with your own ESLint:
 {
   "srcDir": "./src",
   "lint": {

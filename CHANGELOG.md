@@ -6,6 +6,29 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+### Changed
+
+- **Oxlint and oxfmt are the default, and come with ts-builds.** There is nothing extra to install. Without an
+  `oxlint.config.ts`, `lint` stops and says what to do; so does `format` when the project has a Prettier style of its
+  own. To move: `export { default } from "ts-builds/oxlint-functype"` in `oxlint.config.ts`.
+- **ESLint and Prettier are optional.** ts-builds no longer installs them. To stay, set
+  `"lint": { "tool": "eslint" }, "format": { "tool": "prettier" }` in `ts-builds.config.json` and run:
+
+  ```bash
+  pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-functype eslint-config-prettier \
+    eslint-plugin-prettier eslint-plugin-simple-import-sort globals prettier
+  ```
+
+  With `ts-builds/eslint-boundaries`, add `eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6`.
+  `lint.useProjectEslint: true` still means ESLint, with no other switch.
+
+- **With npm, `tsc` is now TypeScript 7.1,** which comes with ts-builds beside TypeScript 6. pnpm still links 6.
+- **`init` writes `oxlint.config.ts`,** and hoists `*oxlint*` and `oxfmt` instead of `*eslint*`, `*prettier*` and
+  `globals`. `info` and `cleanup` no longer list ESLint and Prettier as bundled.
+- **The install is larger:** about 190 MB instead of 145 MB in an empty project, in fewer packages. A project that
+  already added Oxlint and oxfmt gets a smaller one. With pnpm, run `pnpm remove ts-builds` before you add this
+  version, or the lockfile keeps ESLint and Prettier.
+
 ## 5.2.0 (2026-12-26)
 
 ### Added

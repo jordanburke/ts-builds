@@ -54,11 +54,11 @@ describe("a commands entry named after a built-in", () => {
   })
 
   it("leaves other built-ins alone", () => {
-    // Only lint:check is overridden; `lint` still runs the built-in, which stops on the missing srcDir
+    // Only lint:check is overridden; `lint` still runs the built-in, which stops for want of a config
     const dir = project({ "lint:check": "echo OVERRIDE lint:check" })
     const { status, output } = cli(dir, "lint")
     expect(output).not.toContain("OVERRIDE")
-    expect(output).toContain("No files matching")
+    expect(output).toContain("No Oxlint config found")
     expect(status).toBe(2)
   })
 

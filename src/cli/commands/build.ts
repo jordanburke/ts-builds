@@ -8,6 +8,7 @@ import { invariant, List, Map, Option, Set, Try } from "functype"
 import { Fs } from "functype-os"
 
 import { formatToolProblem, lintToolProblem, loadConfig, type ResolvedConfig, targetDir } from "../config"
+import { ESLINT_INSTALL, nearestEslintConfig } from "../eslint-preset"
 import {
   buildLintReport,
   fatalLintReport,
@@ -18,9 +19,11 @@ import {
 } from "../lint-report"
 import {
   formatResults,
+  installedOxcTool,
   nearestOxcConfig,
   notInstalled,
-  oxcScript,
+  oxlintEnv,
+  packageJsonOf,
   printOxlintConfig,
   readOxlintOutput,
   runScript,
@@ -28,7 +31,7 @@ import {
   withEslintRuleNames,
 } from "../oxc"
 import { runCommand } from "../process"
-import { installedVersion, reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
+import { reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
 
 const TRANSIENT_RM_ERRORS = Set.of("EBUSY", "EPERM", "ENOTEMPTY", "EMFILE")
 const RETRY_DELAYS_MS = [100, 250, 500, 1000]
@@ -252,12 +255,18 @@ export function prettierFormatArgs(
 export async function runFormat(check = false): Promise<number> {
   const { format } = loadConfig()
   return formatToolProblem(format).fold(
-    () => (format.tool === "oxfmt" ? runOxfmt(check) : runCommand("prettier", prettierFormatArgs(check))),
+    () => (format.tool === "oxfmt" ? runOxfmt(check) : runPrettier(check)),
     (problem) => {
       console.error(problem)
       return Promise.resolve(2)
     },
   )
+}
+
+function runPrettier(check: boolean): Promise<number> {
+  if (packageJsonOf("prettier").isSome()) return runCommand("prettier", prettierFormatArgs(check))
+  console.error("✗ Prettier is not installed, and ts-builds.config.json asks for it. Run: pnpm add -D prettier")
+  return Promise.resolve(2)
 }
 
 const OUR_PRETTIER_CONFIG = "ts-builds/prettier"
@@ -323,8 +332,8 @@ export function oxfmtArgs(check: boolean, config: Option<string>, ignores: List<
 }
 
 async function runOxfmt(check: boolean): Promise<number> {
-  const script = oxcScript("oxfmt")
-  if (script.isNone()) {
+  const oxfmt = installedOxcTool("oxfmt")
+  if (oxfmt.isNone()) {
     console.error(notInstalled("oxfmt"))
     return 2
   }
@@ -334,7 +343,8 @@ async function runOxfmt(check: boolean): Promise<number> {
     // Formatting with ts-builds' style would silently drop the project's.
     prettierConfig.forEach((path) =>
       console.error(
-        `✗ oxfmt doesn't read ${path}. Run "npx oxfmt --migrate prettier" to turn it into an oxfmt config.`,
+        `✗ oxfmt doesn't read ${path}. Run "npx oxfmt --migrate prettier" to turn it into an oxfmt config, or keep ` +
+          `Prettier: set "format": { "tool": "prettier" } in ts-builds.config.json and run: pnpm add -D prettier`,
       ),
     )
     return 2
@@ -343,9 +353,9 @@ async function runOxfmt(check: boolean): Promise<number> {
     .flatMap((path) => path.toList())
     .filter((path) => existsSync(resolve(targetDir, path)))
   const config = hasConfig ? Option.none<string>() : Option(bundledOxfmtConfigPath())
-  return script.fold(
+  return oxfmt.fold(
     () => Promise.resolve(2),
-    async (path) => (await runScript(path, oxfmtArgs(check, config, ignores), false)).code,
+    async ({ script }) => (await runScript(script, oxfmtArgs(check, config, ignores), false)).code,
   )
 }
 
@@ -399,14 +409,13 @@ const notInTsconfig = (result: { messages: ReadonlyArray<{ fatal?: boolean; mess
  * Test files no tsconfig includes each fail to parse under a type-aware config. They still
  * count as errors, but print as one message that names the fix, not one parse error per file.
  *
- * Bundled path (default, `useProjectEslint: false`): runs ESLint through its Node
+ * With `lint.tool` "oxlint" (the default), see `lintWithOxlint`. The rest is about "eslint".
+ *
+ * Preset path (`useProjectEslint: false`): runs ESLint through its Node
  * API in a single pass, so we get the familiar stylish output AND exact issue
  * counts for the `.ts-builds/lint-report.json` sidecar that `lint:summary`
- * aggregates. `import("eslint")` loads ts-builds' OWN bundled eslint (tsdown
- * externalizes deps rather than inlining them). NOTE: this is a behavior change for a
- * consumer that directly depends on a different eslint major — the old spawn could
- * resolve their hoisted binary from PATH, whereas this always uses the bundled eslint.
- * Such consumers should set `useProjectEslint: true`.
+ * aggregates. `import("eslint")` loads the copy the project installed, which is an optional
+ * peer dependency of ts-builds. A project on another ESLint major sets `useProjectEslint: true`.
  *
  * Project path (`useProjectEslint: true`): keeps the spawn to the consumer's eslint
  * (which may be a different major with a different Node API). That path writes NO
@@ -489,7 +498,7 @@ export function lintExitCode(
 export function warningLimitMessage(
   report: Pick<LintReport, "errorCount" | "warningCount">,
   maxWarnings: Option<number>,
-  tool: ResolvedConfig["lint"]["tool"] = "eslint",
+  tool: ResolvedConfig["lint"]["tool"],
 ): Option<string> {
   return maxWarnings
     .filter((max) => report.errorCount === 0 && report.warningCount > max)
@@ -499,22 +508,26 @@ export function warningLimitMessage(
     )
 }
 
+/** Without a config Oxlint runs its own defaults, so lint would pass with none of the preset's rules on. */
+const noOxlintConfig = (): string =>
+  nearestEslintConfig(targetDir).fold(
+    () => '✗ No Oxlint config found. Create oxlint.config.ts with: export { default } from "ts-builds/oxlint-functype"',
+    (path) =>
+      `✗ ts-builds lints with Oxlint, which doesn't read ${relative(targetDir, path)}. Move its rules to ` +
+      `oxlint.config.ts, or keep ESLint: set "lint": { "tool": "eslint" } in ts-builds.config.json and run: ${ESLINT_INSTALL}`,
+  )
+
 /**
- * Lints with the project's Oxlint, writes the sidecar, prints, and sends telemetry. A throw is fatal, as with ESLint:
+ * Lints with Oxlint, writes the sidecar, prints, and sends telemetry. A throw is fatal, as with ESLint:
  * an Oxlint that can't start, or that finds no files, must not pass. The exit code is Oxlint's own, which is
  * also 1 for warnings alone when the project's Oxlint config limits them.
  */
 async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
-  const script = oxcScript("oxlint").orThrow(new Error(notInstalled("oxlint")))
-  nearestOxcConfig("oxlint").orThrow(
-    new Error(
-      // Without a config Oxlint runs its own defaults, so lint would pass with none of the preset's rules on.
-      '✗ No Oxlint config found. Create oxlint.config.ts with: export { default } from "ts-builds/oxlint-functype"',
-    ),
-  )
+  const { script, version } = installedOxcTool("oxlint").orThrow(new Error(notInstalled("oxlint")))
+  nearestOxcConfig("oxlint").orThrow(new Error(noOxlintConfig()))
   const args = ["-f", "json", ...(fix ? ["--fix"] : []), ...lintTargets(config, targetDir)]
   const startedAt = performance.now()
-  const { code, stdout } = await runScript(script, args, true)
+  const { code, stdout } = await runScript(script, args, true, oxlintEnv())
   const durationMs = performance.now() - startedAt
   const output = readOxlintOutput(stdout).orThrow((error) => error)
   const results = toEslintResults(output)
@@ -532,7 +545,7 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
     fix,
     durationMs,
     packageName: packageJsonName(targetDir),
-    linter: { name: "oxlint", version: installedVersion("oxlint", targetDir).getOrElse(() => "unknown") },
+    linter: { name: "oxlint", version },
     dir: targetDir,
     configFor: () => printOxlintConfig(script, TELEMETRY_TIMEOUT_MS),
   })
@@ -541,6 +554,9 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
 
 /** Lints through ESLint's Node API, writes the sidecar, prints, and sends telemetry. A throw is fatal. */
 async function lintWithNodeApi(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
+  packageJsonOf("eslint").orThrow(
+    new Error(`✗ ESLint is not installed, and ts-builds.config.json asks for it. Run: ${ESLINT_INSTALL}`),
+  )
   const { ESLint } = await import("eslint")
   const eslint = new ESLint({ fix, cwd: targetDir })
   const startedAt = performance.now()

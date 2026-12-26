@@ -33,6 +33,7 @@ function makeFixture(packageJson: Record<string, unknown> | null = { name: "@fix
   const dir = mkdtempSync(join(tmpdir(), "ts-builds-lint-telemetry-"))
   if (packageJson !== null) writeFileSync(join(dir, "package.json"), JSON.stringify({ ...packageJson, type: "module" }))
   writeFileSync(join(dir, "eslint.config.js"), 'export default [{ rules: { "no-unused-vars": "error" } }]')
+  writeFileSync(join(dir, "ts-builds.config.json"), JSON.stringify({ lint: { tool: "eslint" } }))
   mkdirSync(join(dir, "src"))
   writeFileSync(
     join(dir, "src", "a.js"),

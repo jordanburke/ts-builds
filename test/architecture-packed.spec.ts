@@ -18,12 +18,23 @@ import {
  * The in-repo fixture can't prove how ts-builds resolves its own dependencies: Node
  * walks up from the fixture into this repo's node_modules, which has everything. So
  * this spec packs ts-builds, installs the tarball into a copy of the fixture outside
- * the repo, hoists only what a consumer's config imports by name, and expects the
+ * the repo, beside the ESLint packages a consumer installs itself, and expects the
  * same findings. It doesn't touch the in-repo fixture's install, so it runs on its own.
  * Runs after the build, as validate:bootstrap does.
  */
 const repo = process.cwd()
 const fixture = join(repo, "test", "fixtures", "architecture")
+
+/** What the README tells a project that uses the ESLint boundaries to install. */
+const { peerDependencies } = JSON.parse(readFileSync(join(repo, "package.json"), "utf-8")) as {
+  peerDependencies: Record<string, string>
+}
+const eslintPeers = Object.fromEntries(
+  ["eslint", "typescript-eslint", "eslint-plugin-boundaries", "eslint-import-resolver-typescript"].map((name) => [
+    name,
+    peerDependencies[name],
+  ]),
+)
 
 function run(command: string, args: string[], cwd: string): string {
   const result = spawnSync(command, args, { cwd, encoding: "utf-8" })
@@ -56,6 +67,7 @@ describe("architecture boundaries from a packed install", () => {
           ...pkg,
           devDependencies: {
             ...(pkg.devDependencies as Record<string, string>),
+            ...eslintPeers,
             "ts-builds": `file:${join(scratch, tarball)}`,
           },
         },
@@ -63,11 +75,10 @@ describe("architecture boundaries from a packed install", () => {
         2,
       ),
     )
-    // Hoist only the two packages the consumer's own files import by name. The
-    // resolver and the plugin must load from ts-builds' dependencies.
+    // No hoisting: ts-builds must load everything through its own dependencies and peers.
     writeFileSync(
       join(consumer, "pnpm-workspace.yaml"),
-      "packages:\n  - 'packages/*'\n  - 'apps/*'\npublicHoistPattern:\n  - 'eslint'\n  - 'typescript-eslint'\n",
+      "packages:\n  - 'packages/*'\n  - 'apps/*'\npublicHoistPattern: []\n",
     )
     run("pnpm", ["install", "--prefer-offline"], consumer)
   }, 180_000)
@@ -76,13 +87,10 @@ describe("architecture boundaries from a packed install", () => {
     if (scratch !== "") rmSync(scratch, { recursive: true, force: true })
   })
 
-  it.each(["eslint-import-resolver-typescript", "dependency-cruiser"])(
-    "leaves %s out of the consumer's reach, so ts-builds must load it",
-    (name) => {
-      const check = spawnSync(process.execPath, ["-e", `require.resolve(${JSON.stringify(name)})`], { cwd: consumer })
-      expect(check.status).not.toBe(0)
-    },
-  )
+  it("leaves dependency-cruiser out of the consumer's reach, so ts-builds must load it", () => {
+    const check = spawnSync(process.execPath, ["-e", 'require.resolve("dependency-cruiser")'], { cwd: consumer })
+    expect(check.status).not.toBe(0)
+  })
 
   it("reports exactly the seeded violations, as the in-repo fixture does", () => {
     expect(lintFixture(consumer, ".").map(describeFinding)).toEqual(EXPECTED)

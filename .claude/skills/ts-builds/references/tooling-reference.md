@@ -10,7 +10,7 @@ ts-builds provides a CLI that runs standardized commands across all projects.
 
 ```bash
 npx ts-builds            # Default: runs init
-npx ts-builds init       # Create pnpm-workspace.yaml and, if missing, a functype eslint.config.mjs (run first)
+npx ts-builds init       # Create pnpm-workspace.yaml and, if missing, a functype oxlint.config.ts (run first)
 npx ts-builds config     # Create ts-builds.config.json
 npx ts-builds config --force  # Overwrite existing config (or -f)
 npx ts-builds info       # Show bundled packages you don't need to install
@@ -23,9 +23,9 @@ npx ts-builds help       # Show all commands (or --help, -h)
 
 ```bash
 npx ts-builds validate       # Run full validation chain (configurable)
-npx ts-builds format         # Format with Prettier (--write)
+npx ts-builds format         # Format with oxfmt (--write)
 npx ts-builds format:check   # Check formatting only
-npx ts-builds lint           # Lint with ESLint (--fix)
+npx ts-builds lint           # Lint with Oxlint (--fix)
 npx ts-builds lint:check     # Check lint only
 npx ts-builds typecheck      # TypeScript type checking (tsc --noEmit)
 npx ts-builds ts-types       # Alias for typecheck
@@ -81,26 +81,24 @@ npx ts-builds my-custom-cmd  # Run custom command from config
 
 **Configuration options:**
 
-| Option                  | Type     | Default                                            | Description                                                  |
-| ----------------------- | -------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| `srcDir`                | string   | `"./src"`                                          | Source directory for linting                                 |
-| `testDir`               | string   | `"./test"`                                         | Test directory                                               |
-| `buildMode`             | string   | `"tsdown"`                                         | Build tool: `"tsdown"` (libraries) or `"vite"` (SPAs)        |
-| `lint.useProjectEslint` | boolean  | `false`                                            | Use project's ESLint instead of bundled (for custom plugins) |
-| `lint.maxWarnings`      | number   | unset (`ts-builds config` writes `0`)              | Fail lint past this many warnings                            |
-| `validateChain`         | string[] | `["format", "lint", "typecheck", "test", "build"]` | Commands to run for validate                                 |
-| `commands`              | object   | `{}`                                               | Custom commands                                              |
-| `chains`                | object   | `{}`                                               | Named command chains                                         |
-| `size.maxTotal`         | number   | —                                                  | Max total bundle size in bytes (fails if exceeded)           |
-| `size.maxFile`          | number   | —                                                  | Max per-file size in bytes                                   |
-| `size.gzip`             | boolean  | `true`                                             | Show gzip sizes in report                                    |
-| `size.baselineFile`     | string   | `".ts-builds-size.json"`                           | Path to size baseline file                                   |
-| `changelog.types`       | object   | `{ feat: "Features", fix: "Bug Fixes", ... }`      | Map commit type to section header                            |
-| `changelog.exclude`     | string[] | `["chore"]`                                        | Commit types to exclude from changelog                       |
-
-**Using custom ESLint plugins:**
-
-If your project uses ESLint plugins not bundled with ts-builds (e.g., `eslint-plugin-react-hooks`), set `lint.useProjectEslint: true` to use your project's ESLint installation:
+| Option                  | Type     | Default                                            | Description                                               |
+| ----------------------- | -------- | -------------------------------------------------- | --------------------------------------------------------- |
+| `srcDir`                | string   | `"./src"`                                          | Source directory for linting                              |
+| `testDir`               | string   | `"./test"`                                         | Test directory                                            |
+| `buildMode`             | string   | `"tsdown"`                                         | Build tool: `"tsdown"` (libraries) or `"vite"` (SPAs)     |
+| `lint.tool`             | string   | `"oxlint"`                                         | `"eslint"` uses the ESLint the project installs           |
+| `format.tool`           | string   | `"oxfmt"`                                          | `"prettier"` uses the Prettier the project installs       |
+| `lint.useProjectEslint` | boolean  | `false`                                            | Spawn `npx eslint`, for a project on another ESLint major |
+| `lint.maxWarnings`      | number   | unset (`ts-builds config` writes `0`)              | Fail lint past this many warnings                         |
+| `validateChain`         | string[] | `["format", "lint", "typecheck", "test", "build"]` | Commands to run for validate                              |
+| `commands`              | object   | `{}`                                               | Custom commands                                           |
+| `chains`                | object   | `{}`                                               | Named command chains                                      |
+| `size.maxTotal`         | number   | —                                                  | Max total bundle size in bytes (fails if exceeded)        |
+| `size.maxFile`          | number   | —                                                  | Max per-file size in bytes                                |
+| `size.gzip`             | boolean  | `true`                                             | Show gzip sizes in report                                 |
+| `size.baselineFile`     | string   | `".ts-builds-size.json"`                           | Path to size baseline file                                |
+| `changelog.types`       | object   | `{ feat: "Features", fix: "Bug Fixes", ... }`      | Map commit type to section header                         |
+| `changelog.exclude`     | string[] | `["chore"]`                                        | Commit types to exclude from changelog                    |
 
 ## tsdown Configuration
 
@@ -497,9 +495,11 @@ export default defineConfig({
 
 ## ESLint Configuration
 
+Only for a project that keeps ESLint, with `"lint": { "tool": "eslint" }`. The default is Oxlint: see `oxlint-oxfmt.md`.
+
 ESLint 10 with native flat config. No FlatCompat needed.
 
-**Use the functype preset** (`ts-builds init` writes this when there is no ESLint config):
+**Use the functype preset** (`ts-builds init` writes this when `lint.tool` is `"eslint"`):
 
 ```javascript
 // eslint.config.mjs
@@ -653,7 +653,7 @@ rules: {
 
 ## Prettier Configuration
 
-Prettier handles code formatting automatically.
+Only for a project that keeps Prettier, with `"format": { "tool": "prettier" }`. The default is oxfmt, with the same style.
 
 ### Basic Configuration
 

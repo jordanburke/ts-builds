@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest"
 import type { LintReport } from "../../src/cli/lint-report"
 
 /**
- * These exercise `runLint`'s bundled Node-API path end to end — the highest-risk code,
+ * These exercise `runLint` with `lint.tool: "eslint"`, its Node-API path, end to end,
  * unreachable by a plain unit test because `targetDir` is captured at module load. We
  * spawn the built CLI with `cwd` set to a throwaway package so ESLint lints the fixture
  * and writes the sidecar there. Skipped (not failed) when `dist/cli.js` is absent, e.g.
@@ -23,6 +23,7 @@ function makeFixture(config: string, files: Record<string, string>): string {
   const dir = mkdtempSync(join(tmpdir(), "ts-builds-run-lint-"))
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "@fixture/pkg", type: "module" }))
   writeFileSync(join(dir, "eslint.config.js"), config)
+  writeFileSync(join(dir, "ts-builds.config.json"), JSON.stringify({ lint: { tool: "eslint" } }))
   for (const [rel, contents] of Object.entries(files)) {
     const abs = join(dir, rel)
     mkdirSync(join(abs, ".."), { recursive: true })
@@ -44,7 +45,7 @@ function readReport(dir: string): LintReport {
   return JSON.parse(readFileSync(join(dir, ".ts-builds", "lint-report.json"), "utf-8")) as LintReport
 }
 
-describe("runLint (bundled Node API, via built CLI)", () => {
+describe("runLint (ESLint's Node API, via built CLI)", () => {
   itIfBuilt("errors → exit 1, stylish output printed, sidecar errorCount>0", () => {
     const dir = makeFixture('export default [{ rules: { "no-unused-vars": "error" } }]', {
       "src/a.js": "const unused = 1\nexport default 2\n",
@@ -92,7 +93,7 @@ describe("runLint (bundled Node API, via built CLI)", () => {
   describe("lint.includeTests", () => {
     const noUnused = 'export default [{ rules: { "no-unused-vars": "error" } }]'
     const dirty = "const unused = 1\nexport default 2\n"
-    const config = (includeTests: boolean) => JSON.stringify({ lint: { includeTests } })
+    const config = (includeTests: boolean) => JSON.stringify({ lint: { tool: "eslint", includeTests } })
 
     const inFixture = (config: string, files: Record<string, string>, run: (dir: string) => void): void => {
       const dir = makeFixture(config, files)
@@ -133,7 +134,7 @@ describe("runLint (bundled Node API, via built CLI)", () => {
       inFixture(noUnused, { "src/a.js": "export default 1\n", "test/a.js": dirty }, (dir) => {
         writeFileSync(
           join(dir, "ts-builds.config.json"),
-          JSON.stringify({ lint: { includeTests: true }, testDir: join(dir, "test") }),
+          JSON.stringify({ lint: { tool: "eslint", includeTests: true }, testDir: join(dir, "test") }),
         )
         expect(runCli(dir, "lint:check").status).toBe(1)
         expect(readReport(dir).errorCount).toBe(1)
@@ -171,7 +172,10 @@ export default [{ files: ["**/*.ts"], languageOptions: { parser: tseslint.parser
       inFixture(
         typeAware,
         {
-          "ts-builds.config.json": JSON.stringify({ lint: { includeTests: false }, testDir: "./src/__tests__" }),
+          "ts-builds.config.json": JSON.stringify({
+            lint: { tool: "eslint", includeTests: false },
+            testDir: "./src/__tests__",
+          }),
           "tsconfig.json": JSON.stringify({ include: ["src/*.ts"] }),
           "src/a.ts": "export const a = 1\n",
           "src/__tests__/a.ts": "export const b = 1\n",
@@ -192,7 +196,7 @@ export default [{ files: ["**/*.ts"], languageOptions: { parser: tseslint.parser
       inFixture(
         typeAware,
         {
-          "ts-builds.config.json": JSON.stringify({ lint: { includeTests: true }, testDir: "./test/" }),
+          "ts-builds.config.json": JSON.stringify({ lint: { tool: "eslint", includeTests: true }, testDir: "./test/" }),
           "tsconfig.json": JSON.stringify({ include: ["src/**/*"] }),
           "src/a.ts": "export const a = 1\n",
           "test/a.ts": "export const b = 1\n",
@@ -230,7 +234,7 @@ export default [{ files: ["**/*.ts"], languageOptions: { parser: tseslint.parser
     const warnUnused = 'export default [{ rules: { "no-unused-vars": "warn" } }]'
     const twoWarnings = "const a = 1\nconst b = 2\nexport default 3\n"
     const withLimit = (maxWarnings: unknown, extra: Record<string, unknown> = {}): string =>
-      JSON.stringify({ lint: { maxWarnings, ...extra } })
+      JSON.stringify({ lint: { tool: "eslint", maxWarnings, ...extra } })
 
     const inFixture = (config: string, files: Record<string, string>, run: (dir: string) => void): void => {
       const dir = makeFixture(config, files)
@@ -350,7 +354,7 @@ export default [{ files: ["**/*.ts"], languageOptions: { parser: tseslint.parser
         inFixture(
           "export default []",
           {
-            "ts-builds.config.json": withLimit(0, { useProjectEslint: true }),
+            "ts-builds.config.json": withLimit(0, { tool: undefined, useProjectEslint: true }),
             "src/a.js": "",
             "node_modules/.bin/eslint": '#!/bin/sh\necho "$@" > eslint-args.txt\n',
           },
