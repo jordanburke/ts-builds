@@ -653,6 +653,8 @@ pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-
   eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6
 ```
 
+With npm, install the last two in a second command. In one, npm refuses the resolver beside ESLint 10.
+
 Set `"lint": { "tool": "eslint" }` in `ts-builds.config.json`. To lint the rest with Oxlint, set `"oxlint"` there instead, and run `eslint` as a step of its own with a config that has only the boundaries.
 
 ```javascript

@@ -6,6 +6,8 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+## 5.3.0 (2026-12-26)
+
 ### Changed
 
 - **Oxlint and oxfmt are the default, and come with ts-builds.** There is nothing extra to install. Without an
@@ -20,6 +22,7 @@ conventional commits via `ts-builds changelog`.
   ```
 
   With `ts-builds/eslint-boundaries`, add `eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6`.
+  With npm, run that as a second install: in one command npm refuses the resolver beside ESLint 10.
   `eslint-config-functype` isn't needed: its rules are inside ts-builds.
   `lint.useProjectEslint: true` still means ESLint, with no other switch.
 
@@ -32,6 +35,8 @@ conventional commits via `ts-builds changelog`.
 - **With npm, `node_modules/.bin/tsc` is now TypeScript 7.1,** which ts-builds brings for the linter. npm links it even
   over a version your project pins. `ts-builds typecheck` still runs your project's `typescript`. In your own scripts,
   call `node node_modules/typescript/bin/tsc`. pnpm isn't affected.
+- **npm can refuse a fresh install beside `eslint-plugin-functype` 1** in a project that doesn't list `eslint` itself. Add
+  `eslint@9` to the project.
 - **`createBoundaries` throws with any `eslint-plugin-boundaries` but 7.4.5,** the version it is tested with, now that your
   project installs it.
 - **`ts-builds typecheck` in a workspace package uses the workspace root's `typescript`** when the package has none, where
