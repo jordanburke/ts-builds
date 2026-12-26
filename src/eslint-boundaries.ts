@@ -2,7 +2,7 @@ import { createRequire } from "node:module"
 
 import type { Linter, Rule } from "eslint"
 import boundaries from "eslint-plugin-boundaries"
-import { List, Map } from "functype"
+import { invariant, List, Map } from "functype"
 
 import { type Architecture, coreModulesMatching, type ResolvedWorkspace, typedPackages } from "./architecture"
 
@@ -16,9 +16,11 @@ export { typedPackages }
  */
 export const BOUNDARY_FILES = "**/{src,test}/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs}"
 
-// Absolute, so the resolver loads from ts-builds' own dependencies: under pnpm a
-// consumer can't require it by name unless it installs it too.
+// Absolute, because the plugin would look for the resolver by name from its own folder, where pnpm doesn't put it.
 const TYPESCRIPT_RESOLVER = createRequire(import.meta.url).resolve("eslint-import-resolver-typescript")
+
+/** The one version the forced settings are tested with. Another could read them differently, and pass in silence. */
+const TESTED_PLUGIN = "7.4.5"
 
 type Policy = {
   from: Record<string, unknown>
@@ -286,6 +288,11 @@ export type BoundariesConfig = {
  * import, and only while they sit in no element.
  */
 export function createBoundaries(architecture: Architecture): BoundariesConfig {
+  const installed = boundaries.meta.version
+  invariant(
+    installed === TESTED_PLUGIN,
+    `ts-builds/eslint-boundaries needs eslint-plugin-boundaries ${TESTED_PLUGIN}, and found ${installed}`,
+  )
   const workspaces = Object.values(architecture.workspaces)
   const tsconfigs = workspaces.flatMap((ws) => (ws.tsconfig === undefined ? [] : [ws.tsconfig]))
   const settings: Record<string, unknown> = {

@@ -1,7 +1,16 @@
 import { spawnSync } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join } from "node:path"
+import { delimiter, dirname, join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import type { LintReport } from "../../src/cli/lint-report"
@@ -220,6 +229,18 @@ export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
     expect(report().fatal).toBe(true)
   })
 
+  it("stops when an ESLint config sits beside the Oxlint one, until the project names its linter", () => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    write("eslint.config.mjs", "export default []\n")
+    const { status, output } = run("lint:check")
+    expect(status).toBe(2)
+    expect(output).toContain("both eslint.config.mjs and oxlint.config.ts")
+    expect(report().fatal).toBe(true)
+    write("ts-builds.config.json", JSON.stringify({ lint: { tool: "oxlint" } }))
+    expect(run("lint:check").status).toBe(0)
+  })
+
   it("prefers the project's own Oxlint", () => {
     setUp()
     write("src/a.ts", "export const a = 1\n")
@@ -244,6 +265,32 @@ export default { ...functype, options: { ...functype.options, maxWarnings: 0 } }
     expect(run("doctor").output).toContain("oxlint.config.ts uses ts-builds/oxlint-functype")
     write("oxlint.config.ts", 'export { default } from "ts-builds/oxlint"\n')
     expect(run("doctor").output).toContain("oxlint.config.ts imports ts-builds/oxlint, which has no functype rules")
+  })
+})
+
+describe("typecheck", () => {
+  const fakeTsc = (name: string, version: string): void => {
+    write(`node_modules/${name}/package.json`, JSON.stringify({ version, bin: { tsc: "tsc.cjs" } }))
+    write(`node_modules/${name}/tsc.cjs`, `console.log("tsc ${version}")\n`)
+  }
+  const onPath = (): NodeJS.ProcessEnv => {
+    write("bin/tsc", '#!/bin/sh\necho "tsc from PATH"\n')
+    chmodSync(join(state.dir, "bin/tsc"), 0o755)
+    return { PATH: `${join(state.dir, "bin")}${delimiter}${process.env.PATH}` }
+  }
+
+  it("runs the project's own TypeScript, not the 7.1 that npm links as tsc", () => {
+    fakeTsc("typescript", "5.9.3")
+    expect(runWith(onPath(), "typecheck").output).toContain("tsc 5.9.3")
+    write("ts-builds.config.json", JSON.stringify({ validateChain: ["typecheck", "compile"] }))
+    expect(runWith(onPath(), "validate").output.match(/tsc 5\.9\.3/g)).toHaveLength(2)
+  })
+
+  it("leaves tsc to PATH in a project that lists @typescript/native", () => {
+    fakeTsc("typescript", "6.0.3")
+    const devDependencies = { "@typescript/native": "npm:typescript@^7.1.2" }
+    write("package.json", JSON.stringify({ name: "fixture", devDependencies }))
+    expect(runWith(onPath(), "typecheck").output).toContain("tsc from PATH")
   })
 })
 

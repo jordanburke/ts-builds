@@ -22,7 +22,16 @@ conventional commits via `ts-builds changelog`.
   With `ts-builds/eslint-boundaries`, add `eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6`.
   `lint.useProjectEslint: true` still means ESLint, with no other switch.
 
-- **With npm, `tsc` is now TypeScript 7.1,** which comes with ts-builds beside TypeScript 6. pnpm still links 6.
+- **An ESLint config beside an Oxlint one stops `lint`,** so Oxlint can't quietly replace the ESLint rules. Delete the
+  one you don't use, or set `"lint": { "tool": "oxlint" }` or `"eslint"`. `format` does the same for a Prettier style of
+  your own beside an oxfmt config.
+- **Files with CRLF line endings fail `format:check`, and `format` writes LF.** Prettier kept either, and oxfmt has no
+  such setting. For Windows checkouts, put `* text=auto eol=lf` in `.gitattributes`. oxfmt also follows `end_of_line` in
+  an `.editorconfig`.
+- **With npm, `node_modules/.bin/tsc` is now TypeScript 7.1,** which ts-builds brings for the linter. npm links it even
+  over a version your project pins. `ts-builds typecheck` still runs your project's `typescript`. In your own scripts,
+  call `node node_modules/typescript/bin/tsc`. pnpm isn't affected.
+- **`lint.useProjectEslint` stops when ESLint isn't installed,** where `npx` would download the latest one.
 - **`init` writes `oxlint.config.ts`,** and hoists `*oxlint*` and `oxfmt` instead of `*eslint*`, `*prettier*` and
   `globals`. `info` and `cleanup` no longer list ESLint and Prettier as bundled.
 - **The install is larger:** about 190 MB instead of 145 MB in an empty project, in fewer packages. A project that

@@ -97,8 +97,8 @@ Replace your existing scripts with the standardized pattern:
 {
   "scripts": {
     "validate": "pnpm format && pnpm lint && pnpm test && pnpm build",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "ts-builds format",
+    "format:check": "ts-builds format:check",
     "lint": "ts-builds lint",
     "lint:check": "ts-builds lint:check",
     "test": "vitest run",

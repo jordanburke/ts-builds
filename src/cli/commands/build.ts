@@ -7,7 +7,14 @@ import type { ESLint } from "eslint"
 import { invariant, List, Map, Option, Set, Try } from "functype"
 import { Fs } from "functype-os"
 
-import { formatToolProblem, lintToolProblem, loadConfig, type ResolvedConfig, targetDir } from "../config"
+import {
+  cwdEscapesPackageRoot,
+  formatToolProblem,
+  lintToolProblem,
+  loadConfig,
+  type ResolvedConfig,
+  targetDir,
+} from "../config"
 import { ESLINT_INSTALL, nearestEslintConfig } from "../eslint-preset"
 import {
   buildLintReport,
@@ -30,8 +37,10 @@ import {
   toEslintResults,
   withEslintRuleNames,
 } from "../oxc"
+import { findWorkspaceRoot } from "../pnpm11"
 import { runCommand } from "../process"
 import { reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
+import { runTsc } from "../typescript"
 
 const TRANSIENT_RM_ERRORS = Set.of("EBUSY", "EPERM", "ENOTEMPTY", "EMFILE")
 const RETRY_DELAYS_MS = [100, 250, 500, 1000]
@@ -255,7 +264,7 @@ export function prettierFormatArgs(
 export async function runFormat(check = false): Promise<number> {
   const { format } = loadConfig()
   return formatToolProblem(format).fold(
-    () => (format.tool === "oxfmt" ? runOxfmt(check) : runPrettier(check)),
+    () => (format.tool === "oxfmt" ? runOxfmt(check, format.toolSet) : runPrettier(check)),
     (problem) => {
       console.error(problem)
       return Promise.resolve(2)
@@ -331,20 +340,23 @@ export function oxfmtArgs(check: boolean, config: Option<string>, ignores: List<
     .toArray()
 }
 
-async function runOxfmt(check: boolean): Promise<number> {
+async function runOxfmt(check: boolean, toolSet: boolean): Promise<number> {
   const oxfmt = installedOxcTool("oxfmt")
   if (oxfmt.isNone()) {
     console.error(notInstalled("oxfmt"))
     return 2
   }
   const hasConfig = nearestOxcConfig("oxfmt").isSome()
-  const prettierConfig = hasConfig ? Option.none<string>() : ownPrettierConfig()
+  const prettierConfig = hasConfig && toolSet ? Option.none<string>() : ownPrettierConfig()
   if (prettierConfig.isSome()) {
     // Formatting with ts-builds' style would silently drop the project's.
     prettierConfig.forEach((path) =>
       console.error(
-        `✗ oxfmt doesn't read ${path}. Run "npx oxfmt --migrate prettier" to turn it into an oxfmt config, or keep ` +
-          `Prettier: set "format": { "tool": "prettier" } in ts-builds.config.json and run: pnpm add -D prettier`,
+        hasConfig
+          ? `✗ This project has both ${path} and an oxfmt config. Delete the one you don't use, or name the tool in ` +
+              `ts-builds.config.json: "format": { "tool": "oxfmt" } or "prettier".`
+          : `✗ oxfmt doesn't read ${path}. Run "npx oxfmt --migrate prettier" to turn it into an oxfmt config, or keep ` +
+              `Prettier: set "format": { "tool": "prettier" } in ts-builds.config.json and run: pnpm add -D prettier`,
       ),
     )
     return 2
@@ -446,6 +458,11 @@ export async function runLint(check = false): Promise<number> {
   }
 
   if (config.lint.useProjectEslint) {
+    if (packageJsonOf("eslint").isNone()) {
+      // npx would download the latest ESLint and run that.
+      console.error(NO_ESLINT)
+      return 2
+    }
     const limit = config.lint.maxWarnings.fold(
       () => [],
       (max) => ["--max-warnings", String(max)],
@@ -508,6 +525,23 @@ export function warningLimitMessage(
     )
 }
 
+/**
+ * An ESLint config beside an Oxlint one, when the project hasn't said which linter it uses. Running Oxlint would
+ * drop the ESLint rules without a word, so it has to say. Above the workspace root doesn't count.
+ */
+const twoLintConfigs = (config: ResolvedConfig, oxlintConfig: string): Option<string> => {
+  const root = findWorkspaceRoot(targetDir).getOrElse(() => targetDir)
+  return config.lint.toolSet
+    ? Option.none<string>()
+    : nearestEslintConfig(targetDir)
+        .filter((path) => !cwdEscapesPackageRoot(path, root))
+        .map(
+          (path) =>
+            `✗ This project has both ${relative(targetDir, path)} and ${relative(targetDir, oxlintConfig)}. Delete the ` +
+            `one you don't use, or name the linter in ts-builds.config.json: "lint": { "tool": "oxlint" } or "eslint".`,
+        )
+}
+
 /** Without a config Oxlint runs its own defaults, so lint would pass with none of the preset's rules on. */
 const noOxlintConfig = (): string =>
   nearestEslintConfig(targetDir).fold(
@@ -524,7 +558,8 @@ const noOxlintConfig = (): string =>
  */
 async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
   const { script, version } = installedOxcTool("oxlint").orThrow(new Error(notInstalled("oxlint")))
-  nearestOxcConfig("oxlint").orThrow(new Error(noOxlintConfig()))
+  const oxlintConfig = nearestOxcConfig("oxlint").orThrow(new Error(noOxlintConfig()))
+  twoLintConfigs(config, oxlintConfig).forEach((problem) => invariant(false, problem))
   const args = ["-f", "json", ...(fix ? ["--fix"] : []), ...lintTargets(config, targetDir)]
   const startedAt = performance.now()
   const { code, stdout } = await runScript(script, args, true, oxlintEnv())
@@ -552,11 +587,11 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
   return { report, toolCode: code === 0 ? 0 : 1 }
 }
 
+const NO_ESLINT = `✗ ESLint is not installed, and ts-builds.config.json asks for it. Run: ${ESLINT_INSTALL}`
+
 /** Lints through ESLint's Node API, writes the sidecar, prints, and sends telemetry. A throw is fatal. */
 async function lintWithNodeApi(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
-  packageJsonOf("eslint").orThrow(
-    new Error(`✗ ESLint is not installed, and ts-builds.config.json asks for it. Run: ${ESLINT_INSTALL}`),
-  )
+  packageJsonOf("eslint").orThrow(new Error(NO_ESLINT))
   const { ESLint } = await import("eslint")
   const eslint = new ESLint({ fix, cwd: targetDir })
   const startedAt = performance.now()
@@ -607,7 +642,7 @@ async function printLintResults(
 }
 
 export async function runTypecheck(): Promise<number> {
-  return runCommand("tsc", ["--noEmit"])
+  return runTsc(["--noEmit"])
 }
 
 export async function runTest(mode: "run" | "watch" | "coverage" | "ui" = "run"): Promise<number> {

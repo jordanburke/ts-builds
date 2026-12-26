@@ -61,7 +61,9 @@ function ensureLintConfig(linter: LinterSetup, existing: Option<string>): Promis
       console.log(`✓ Created ${linter.configFile} with the ${linter.functype} preset`)
       if (linter.base === OXLINT_BASE_PRESET) {
         nearestEslintConfig(targetDir).forEach((path) => {
-          console.log(`! ${relative(targetDir, path)} is no longer read. Move its own rules to ${linter.configFile},`)
+          console.log(
+            `! ${relative(targetDir, path)} is no longer read. Move its own rules to ${linter.configFile} and delete it,`,
+          )
           console.log(`  or keep ESLint: set "lint": { "tool": "eslint" } and run '${ESLINT_INSTALL}'`)
         })
       }

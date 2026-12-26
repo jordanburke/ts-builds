@@ -196,11 +196,16 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **Formatting isn't part of lint.** The ESLint presets also run Prettier, so keep `format:check` in CI: `ts-builds ci` has it.
 - `lint.includeTests`, `lint.maxWarnings`, `lint:summary` and lint telemetry work as with ESLint, except that silenced and fixable findings are always 0, because Oxlint doesn't report them.
 - **Stay on ESLint** if you use `ts-builds/eslint-boundaries`, which hasn't been tried in Oxlint, or a plugin that doesn't run there. Many do, through `jsPlugins`.
+- **A list of known findings carries over.** Rename `eslint-suppressions.json` to `oxlint-suppressions.json`: Oxlint 1.99 reads the same format, though its `--help` doesn't mention it yet. Pin Oxlint, and check that a new finding still fails after each upgrade.
 - `oxlint.config.ts` needs Node 22.18 or later, the first 22 that runs TypeScript files.
-- **`tsc` with npm.** ts-builds brings TypeScript 6 and, as `@typescript/native`, TypeScript 7.1. Both provide `tsc`. npm links 7.1, so `ts-builds typecheck` runs it. pnpm links 6, unless your project lists `@typescript/native` itself.
+- **`tsc` with npm.** ts-builds brings TypeScript 7.1 as `@typescript/native`, and npm links its `tsc` in `node_modules/.bin`, even over a version your project pins. `ts-builds typecheck` still runs your project's `typescript`, so only your own scripts notice: call `node node_modules/typescript/bin/tsc` there. A project that lists `@typescript/native` itself gets 7.1 in both.
+- **With pnpm's `hoist: false`,** add `"@typescript/native": "npm:typescript@^7.1.2"` to your project. The functype rules can't find ts-builds' copy, and lint says so.
+- **An ESLint config beside the Oxlint one stops `lint`,** until you delete one or set `lint.tool`.
 - Oxlint's JS plugins, which run the functype rules, are in alpha, and oxfmt is before 1.0. ts-builds pins oxfmt, so the style only changes with a ts-builds release.
 
 **Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. It skips `.toml` files, as Prettier does, but tidies TOML blocks inside Markdown. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
+
+oxfmt writes LF line endings, or what an `.editorconfig` sets, where `ts-builds/prettier` keeps what a file has. If anyone checks the project out on Windows, put `* text=auto eol=lf` in `.gitattributes`, or `format:check` fails there.
 
 ### Keeping ESLint and Prettier
 
@@ -648,7 +653,7 @@ pnpm add -D eslint @eslint/js typescript-eslint typescript@^6.0.3 eslint-config-
   eslint-plugin-boundaries@7.4.5 eslint-import-resolver-typescript@4.4.6
 ```
 
-Set `"lint": { "tool": "eslint" }` in `ts-builds.config.json`. To lint the rest with Oxlint, leave that out and run `eslint` as a step of its own, with a config that has only the boundaries.
+Set `"lint": { "tool": "eslint" }` in `ts-builds.config.json`. To lint the rest with Oxlint, set `"oxlint"` there instead, and run `eslint` as a step of its own with a config that has only the boundaries.
 
 ```javascript
 // eslint.config.js

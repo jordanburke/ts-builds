@@ -13,8 +13,8 @@ Please standardize this TypeScript project's npm scripts to match our establishe
    ```json
    "scripts": {
      "ci": "pnpm format && pnpm lint:check && pnpm test && pnpm build",
-     "format": "prettier --write .",
-     "format:check": "prettier --check .",
+     "format": "ts-builds format",
+     "format:check": "ts-builds format:check",
      "lint": "ts-builds lint",
      "lint:check": "ts-builds lint:check",
      "test": "vitest run",
@@ -60,8 +60,8 @@ The standardized pattern follows this hierarchy:
 - `ci` - Complete pre-checkin validation pipeline
 
 **Core Operations:**
-- `format` / `format:check` - Prettier formatting (write vs validate)
-- `lint` / `lint:check` - ESLint linting (fix vs validate)
+- `format` / `format:check` - Formatting (write vs validate)
+- `lint` / `lint:check` - Linting (fix vs validate)
 - `test` / `test:*` - Vitest testing with variants
 - `build` / `dev` - Production build vs development watch
 
@@ -105,12 +105,12 @@ pnpm run ci        # 🚀 Main command: format, lint, test, and build everything
 
 ```bash
 # Formatting
-pnpm format        # Format code with Prettier
+pnpm format        # Format code
 pnpm format:check  # Check formatting without writing
 
 # Linting
-pnpm lint          # Fix ESLint issues
-pnpm lint:check    # Check ESLint issues without fixing
+pnpm lint          # Fix lint issues
+pnpm lint:check    # Check lint issues without fixing
 
 # Testing
 pnpm test          # Run tests once
@@ -143,10 +143,10 @@ pnpm dev           # Development mode with watch
 
 ## Common Gotchas
 
-1. **ESLint Path** - Adjust `./src` path if your source is elsewhere
+1. **Lint Path** - Set `srcDir` in `ts-builds.config.json` if your source is elsewhere
 2. **Test Framework** - Replace `vitest` commands if using Jest/Mocha
 3. **Build Tool** - Replace `tsdown` commands if using different bundler
-4. **Prettier Config** - Ensure Prettier config works with `--write .` pattern
+4. **Prettier Config** - `ts-builds format` doesn't read your own style: migrate it, or keep Prettier
 5. **Dependencies** - May need to install `rimraf`, `cross-env`, etc.
 
 ## Example Migration
@@ -171,8 +171,8 @@ pnpm dev           # Development mode with watch
 {
   "scripts": {
     "ci": "pnpm format && pnpm lint:check && pnpm test && pnpm build",
-    "format": "prettier --write .",
-    "format:check": "prettier --check .",
+    "format": "ts-builds format",
+    "format:check": "ts-builds format:check",
     "lint": "ts-builds lint",
     "lint:check": "ts-builds lint:check",
     "test": "jest",

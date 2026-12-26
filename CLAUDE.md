@@ -391,6 +391,12 @@ They are the defaults, over `lint.tool: "eslint"` and `format.tool: "prettier"`.
 - **The functype plugin finds TypeScript 7.1** as `@typescript/native`, from the project and then from its own
   folder, which works through pnpm's default hoisting into `node_modules/.pnpm/node_modules`. A project with
   `hoist: false` has to install it.
+- **The optional lint peers have the range `*`.** npm refuses to install when an optional peer's range doesn't fit, even
+  for a project that uses that package on its own. `createBoundaries` checks its plugin's exact version instead.
+- **`typecheck` and `compile` run the project's `typescript` by path** (`src/cli/typescript.ts`), because npm links the
+  `tsc` of `@typescript/native` over it. A project that lists `@typescript/native` itself gets whatever `tsc` is on PATH.
+- **Two linters' configs with no `lint.tool` is an error** (`twoLintConfigs`), and so is a Prettier style of the
+  project's own beside an oxfmt config.
 - **oxfmt is pinned exactly.** Before 1.0, a minor can change the style.
 - **An ESLint config with no Oxlint config is an error** that says how to move or how to stay. Linting with a
   preset would silently drop the project's rules.

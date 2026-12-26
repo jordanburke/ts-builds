@@ -13,7 +13,6 @@ Save what ESLint reports, to compare with later: `pnpm lint:check > /tmp/eslint.
 
 Stay on ESLint, as described at the end, when the project:
 
-- keeps known hits in `eslint-suppressions.json`. Oxlint 1.99 can't read it.
 - uses `ts-builds/eslint-boundaries`. It hasn't been tried in Oxlint.
 - has ESLint plugins that don't run in Oxlint. Many do, through `jsPlugins`, so try them first.
 
@@ -27,7 +26,7 @@ Stay on ESLint, as described at the end, when the project:
    ```
 
    Remove it first: otherwise pnpm keeps the ESLint and Prettier already in the lockfile, because they fit ts-builds'
-   optional peers. `ls node_modules/.pnpm | grep ^eslint@` prints nothing when they're gone.
+   optional peers. `grep "^  eslint@" pnpm-lock.yaml` prints nothing when they're gone.
 
    Projects on 5.1 or 5.2 also list `oxlint`, `oxlint-tsgolint`, `oxfmt` and `@typescript/native`. They can go, unless
    the project's own scripts, git hooks or editor run `oxlint` or `oxfmt` directly and it doesn't hoist them. Its own
@@ -76,6 +75,12 @@ Stay on ESLint, as described at the end, when the project:
 
 ## What to expect
 
+- **Known hits in `eslint-suppressions.json` carry over.** Rename it to `oxlint-suppressions.json`, one per linted folder as
+  before, and add it to `.prettierignore`: Oxlint writes it with no final newline. Oxlint 1.99 reads it but leaves the
+  feature out of `--help`, so pin Oxlint and check after each upgrade that a new hit fails. `lint` lowers a count by itself
+  when a hit is fixed. Don't run the `--suppress-all` that Oxlint's error text suggests: it lets new hits in.
+- **CRLF files fail `format:check`.** For Windows checkouts, put `* text=auto eol=lf` in `.gitattributes`.
+- **Lint stops while both linters have a config.** Delete `eslint.config.*`, or set `lint.tool`.
 - **`no-unsafe-optional-chaining` finds more.** Oxlint sees through a cast, as in `(options?.headers as Headers).get("x")`,
   and ESLint doesn't. In a test, assert on the value itself:
   `expect(options?.headers).toHaveProperty("Content-Type", "application/json")`.

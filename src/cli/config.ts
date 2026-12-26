@@ -96,8 +96,15 @@ export interface ResolvedConfig {
   srcDir: string
   testDir: string
   buildMode: BuildMode
-  lint: { tool: LintTool; useProjectEslint: boolean; includeTests: boolean; maxWarnings: Option<number> }
-  format: { tool: FormatTool }
+  /** `toolSet`: the project chose the tool, so an old tool's config beside the new one isn't a surprise. */
+  lint: {
+    tool: LintTool
+    toolSet: boolean
+    useProjectEslint: boolean
+    includeTests: boolean
+    maxWarnings: Option<number>
+  }
+  format: { tool: FormatTool; toolSet: boolean }
   size: SizeConfig
   changelog: ChangelogConfig
   commands: Record<string, CommandDef>
@@ -160,7 +167,7 @@ function writersReached(
  * Why the derived `ci` chain would check with a different tool than `validate` fixes with.
  *
  * A config that replaces `format` (a command or a chain) without replacing `format:check` would make
- * `ci` run ts-builds' own Prettier check against a project that formats with something else: a check of
+ * `ci` run ts-builds' own format check against a project that formats with something else: a check of
  * the wrong thing, or a crash. Failing with the fix is better than either. The same goes for `lint`.
  */
 export function ciProblems(
@@ -240,11 +247,12 @@ export function loadConfig(): ResolvedConfig {
     lint: {
       // `useProjectEslint` names the linter by itself.
       tool: userConfig.lint?.tool ?? (userConfig.lint?.useProjectEslint === true ? "eslint" : "oxlint"),
+      toolSet: userConfig.lint?.tool !== undefined || userConfig.lint?.useProjectEslint === true,
       useProjectEslint: userConfig.lint?.useProjectEslint ?? false,
       includeTests: userConfig.lint?.includeTests ?? false,
       maxWarnings: Option(userConfig.lint?.maxWarnings),
     },
-    format: { tool: userConfig.format?.tool ?? "oxfmt" },
+    format: { tool: userConfig.format?.tool ?? "oxfmt", toolSet: userConfig.format?.tool !== undefined },
     size: userConfig.size ?? {},
     changelog: userConfig.changelog ?? {},
     commands,
