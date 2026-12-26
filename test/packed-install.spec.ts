@@ -17,7 +17,7 @@ const state = { scratch: "" }
 // `pnpm test` puts this repo's own tools on PATH, where Oxlint would find a tsgolint the project doesn't have.
 const PATH = (process.env.PATH ?? "")
   .split(delimiter)
-  .filter((dir) => !dir.includes("node_modules"))
+  .filter((dir) => !dir.startsWith(process.cwd()))
   .join(delimiter)
 
 const project = (path = "."): string => join(state.scratch, "project", path)
