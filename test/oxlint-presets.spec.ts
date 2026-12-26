@@ -5,7 +5,8 @@ import { ESLint } from "eslint"
 import functypeConfig from "eslint-config-functype"
 import { describe, expect, it } from "vitest"
 
-import { base, fp, functype, oxlintRuleName, type OxlintPreset } from "../src/oxlint-presets"
+import { base, fp, functype, type OxlintPreset } from "../src/oxlint-presets"
+import { eslintRuleName, oxlintRuleName } from "../src/oxlint-rule-names"
 
 /**
  * Each Oxlint preset must turn on what its ESLint twin does. The ESLint side is what ESLint computes for a real
@@ -109,4 +110,15 @@ describe.each([
       expect(levels(oxlintRules(preset, file))).toEqual(await eslintLevels(config, file))
     },
   )
+})
+
+it("gives every typescript-eslint rule its ESLint name back", () => {
+  const names = ["@typescript-eslint/no-explicit-any", "@typescript-eslint/no-unused-vars", "functype/no-let", "no-var"]
+  expect(names.map(oxlintRuleName)).toEqual([
+    "typescript/no-explicit-any",
+    "no-unused-vars",
+    "functype/no-let",
+    "no-var",
+  ])
+  expect(names.map(oxlintRuleName).map(eslintRuleName)).toEqual(names)
 })

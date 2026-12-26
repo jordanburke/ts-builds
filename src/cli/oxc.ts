@@ -1,12 +1,13 @@
-import { spawn } from "node:child_process"
+import { execFile, spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { dirname, join, resolve } from "node:path"
-import { styleText } from "node:util"
+import { promisify, styleText } from "node:util"
 
 import type { ESLint } from "eslint"
 import { type Either, Left, Option, Right, Try } from "functype"
 
+import { eslintRuleName } from "../oxlint-rule-names"
 import { targetDir } from "./config"
 
 /** What to install for each tool. They aren't bundled: they're large, and only projects that opt in need them. */
@@ -63,6 +64,20 @@ export function runScript(script: string, args: ReadonlyArray<string>, capture: 
       done({ code: 1, stdout: "" })
     })
   })
+}
+
+/**
+ * Oxlint's config as it resolves it. Rejects when Oxlint fails or takes over `timeoutMs`. Quiet, because only
+ * telemetry reads it.
+ */
+export async function printOxlintConfig(script: string, timeoutMs: number): Promise<unknown> {
+  const { stdout } = await promisify(execFile)(process.execPath, [script, "--print-config"], {
+    cwd: targetDir,
+    timeout: timeoutMs,
+    killSignal: "SIGKILL",
+    maxBuffer: 16 * 1024 * 1024,
+  })
+  return JSON.parse(stdout) as unknown
 }
 
 type Diagnostic = {
@@ -124,6 +139,16 @@ export function toEslintResults(output: OxlintOutput, dir: string = targetDir): 
     },
   )
 }
+
+/** Results with rules under their ESLint names. Telemetry sends these, so a rule keeps its history across linters. */
+export const withEslintRuleNames = (results: ReadonlyArray<ESLint.LintResult>): ReadonlyArray<ESLint.LintResult> =>
+  results.map((result) => ({
+    ...result,
+    messages: result.messages.map((message) => ({
+      ...message,
+      ruleId: message.ruleId === null ? null : eslintRuleName(message.ruleId),
+    })),
+  }))
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? "" : "s"}`
 

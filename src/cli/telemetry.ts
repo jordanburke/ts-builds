@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url"
 import type { ESLint } from "eslint"
 import { $, Do, Option, Try } from "functype"
 
+import { eslintRuleName } from "../oxlint-rule-names"
+
 /**
  * Opt-in lint telemetry: per-rule counts from a `ts-builds lint` run, sent to an endpoint you
  * choose so you can see which rules fire, which get silenced, and whether that changes over time.
@@ -452,22 +454,31 @@ export function fitTrace(payload: TelemetryPayload, trace: Trace, maxBytes: numb
   }
 }
 
+/** What linted, and its installed version. */
+export type Linter = { readonly name: "eslint" | "oxlint"; readonly version: string }
+
 export type LintRun = {
   readonly results: readonly ESLint.LintResult[]
   readonly fix: boolean
   readonly durationMs: number
   /** The `package.json` name, when there is one. */
   readonly packageName: Option<string>
-  readonly eslintVersion: string
+  readonly linter: Linter
+  /** Files linted, when `results` holds only the ones with findings, as Oxlint's do. */
+  readonly fileCount?: number
   /** The linted package's root. */
   readonly dir: string
-  /** ESLint's calculated config for one linted file. Only called when telemetry is on. */
+  /**
+   * ESLint's calculated config for one linted file, or Oxlint's `--print-config` output. Only called when
+   * telemetry is on.
+   */
   readonly configFor?: () => Promise<unknown>
 }
 
 const severityOf = (entry: unknown): Option<Severity> => {
   const level: unknown = Array.isArray(entry) ? entry[0] : entry
-  if (level === 2 || level === "error") return Option<Severity>("error")
+  // Oxlint prints "error" as "deny".
+  if (level === 2 || level === "error" || level === "deny") return Option<Severity>("error")
   if (level === 1 || level === "warn") return Option<Severity>("warn")
   return Option.none<Severity>()
 }
@@ -477,6 +488,19 @@ const asRecord = (value: unknown): Readonly<Record<string, unknown>> =>
 
 const asString = (value: unknown): Option<string> =>
   typeof value === "string" && value !== "" ? Option(value) : Option.none<string>()
+
+/** The plugin rules that are on, with their severity, sorted by name. */
+const enabledRules = (rules: ReadonlyArray<readonly [string, unknown]>): Record<string, Severity> =>
+  Object.fromEntries(
+    rules
+      .filter(([id]) => id.includes("/"))
+      .flatMap(([id, entry]) =>
+        severityOf(entry)
+          .map((severity) => [id, severity] as const)
+          .toArray(),
+      )
+      .toSorted(([a], [b]) => a.localeCompare(b)),
+  )
 
 /**
  * The plugins and the plugin rules that are on, from `eslint.calculateConfigForFile(...)`. Core
@@ -494,23 +518,32 @@ export function activeConfig(calculated: unknown): ActiveConfig {
         .map((name) => ({ name, metaVersion: asString(meta.version).filter((v) => SEMVER.test(v)) }))
         .toArray()
     })
-  const enabled = Object.fromEntries(
-    Object.entries(asRecord(config.rules))
-      .filter(([id]) => id.includes("/"))
-      .flatMap(([id, entry]) =>
-        severityOf(entry)
-          .map((severity) => [id, severity] as const)
-          .toArray(),
-      )
-      .toSorted(([a], [b]) => a.localeCompare(b)),
+  return { plugins, enabled: enabledRules(Object.entries(asRecord(config.rules))) }
+}
+
+/**
+ * The same from `oxlint --print-config`, with rules under their ESLint names. Only the top-level rules are read,
+ * not `overrides`. Its plugins are the ones it loads from npm; the rest are built into Oxlint.
+ */
+export function activeOxlintConfig(printed: unknown): ActiveConfig {
+  const config = asRecord(printed)
+  const plugins = Object.values(asRecord(config.jsPlugins)).flatMap((plugin) =>
+    // Either a package name, or `{ name, specifier }`, whose name is only the prefix its rules get.
+    asString(plugin)
+      .orElse(() => asString(asRecord(plugin).name).flatMap((name) => pluginPackage(`${name}/rule`)))
+      .filter((name) => name.length <= 214 && NPM_NAME.test(name))
+      .map((name) => ({ name, metaVersion: Option.none<string>() }))
+      .toArray(),
   )
-  return { plugins, enabled }
+  const rules = Object.entries(asRecord(config.rules)).map(([id, entry]) => [eslintRuleName(id), entry] as const)
+  return { plugins, enabled: enabledRules(rules) }
 }
 
 /**
  * Versions worth comparing across runs: the toolchain, plus every configured plugin and every plugin
  * whose rules reported. A plugin's installed version wins over the one its `meta` claims, because a
- * hand-written `meta.version` can go stale.
+ * hand-written `meta.version` can go stale. Oxlint has most rules built in, so there only configured plugins count:
+ * a rule's name doesn't show that its ESLint plugin ran.
  */
 function versionsFor(
   run: LintRun,
@@ -525,12 +558,13 @@ function versionsFor(
     Option(configured.find((p) => p.name === name)).flatMap((p) => p.metaVersion)
   const plugins = configured
     .map((p) => p.name)
-    .concat(Object.keys(rules).flatMap((id) => pluginPackage(id).toArray()))
+    .concat(run.linter.name === "eslint" ? Object.keys(rules).flatMap((id) => pluginPackage(id).toArray()) : [])
     .filter((name, i, all) => all.indexOf(name) === i)
     .toSorted()
-  const typescript = lookup("typescript")
-    .map((v) => [["typescript", v] as const])
-    .getOrElse(() => [])
+  const installed = (name: string): Record<string, string> =>
+    lookup(name)
+      .map((v): Record<string, string> => ({ [name]: v }))
+      .getOrElse(() => ({}))
   const pluginVersions = plugins.flatMap((name) =>
     lookup(name)
       .orElse(() => claimed(name))
@@ -540,8 +574,11 @@ function versionsFor(
   return {
     node: process.versions.node,
     "ts-builds": root.flatMap((dir) => versionIn(join(dir, "package.json"))).getOrElse(() => "unknown"),
-    eslint: run.eslintVersion,
-    ...Object.fromEntries([...typescript, ...pluginVersions]),
+    [run.linter.name]: run.linter.version,
+    ...installed("typescript"),
+    // Runs Oxlint's typed rules.
+    ...(run.linter.name === "oxlint" ? installed("oxlint-tsgolint") : {}),
+    ...Object.fromEntries(pluginVersions),
   }
 }
 
@@ -567,7 +604,7 @@ export function buildTelemetryPayload(
     ...agent.map((name) => ({ agent: name })).getOrElse(() => ({})),
     fix: run.fix,
     durationMs: Math.round(run.durationMs),
-    files: run.results.length,
+    files: run.fileCount ?? run.results.length,
     fatal: stats.fatal,
     versions: versionsFor(run, stats.rules, active),
     ...active.map((a) => ({ enabled: a.enabled })).getOrElse(() => ({})),
@@ -617,7 +654,11 @@ export async function reportLintTelemetry(
     }
     const calculated =
       run.configFor === undefined ? Option.none<unknown>() : (await Try.async(run.configFor)).toOption()
-    const payload = buildTelemetryPayload(run, env, calculated.map(activeConfig))
+    const payload = buildTelemetryPayload(
+      run,
+      env,
+      calculated.map(run.linter.name === "oxlint" ? activeOxlintConfig : activeConfig),
+    )
     if (mode.kind === "debug") {
       log(`${LOG_PREFIX} TS_BUILDS_TELEMETRY_DEBUG is set, so this was printed and not sent:`)
       log(JSON.stringify(payload, null, 2))

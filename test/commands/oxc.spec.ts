@@ -1,10 +1,11 @@
 import { spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import type { LintReport } from "../../src/cli/lint-report"
+import type { TelemetryPayload } from "../../src/cli/telemetry"
 
 /** Runs the built CLI, with the real Oxlint and oxfmt, in a project that has installed them. */
 const root = join(__dirname, "..", "..")
@@ -25,8 +26,10 @@ function write(path: string, content: string): void {
 const read = (path: string): string => readFileSync(join(state.dir, path), "utf-8")
 const report = (): LintReport => JSON.parse(read(".ts-builds/lint-report.json")) as LintReport
 
-function run(...args: string[]): { status: number | null; output: string } {
-  const env = { ...process.env, NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0" }
+const run = (...args: string[]): { status: number | null; output: string } => runWith({}, ...args)
+
+function runWith(extra: NodeJS.ProcessEnv, ...args: string[]): { status: number | null; output: string } {
+  const env = { ...process.env, NO_COLOR: "1", TS_BUILDS_TELEMETRY: "0", ...extra }
   const result = spawnSync(process.execPath, [cli, ...args], { cwd: state.dir, encoding: "utf-8", env })
   return { status: result.status, output: `${result.stdout}${result.stderr}` }
 }
@@ -83,6 +86,59 @@ export const c = [a, b] as any
     expect(report().fileCount).toBe(3)
     expect(output).toContain("6:1  error")
     expect(output).toContain("functype/no-floating-result")
+  })
+
+  it("reports telemetry under ESLint's rule names, with Oxlint's version, all files and the active rules", () => {
+    setUp()
+    write("src/a.ts", 'const unused = 1\nexport const a = (xs: any) => xs.push("x")\n')
+    write("src/b.ts", "export const b = 1\n")
+    const { status, output } = runWith({ DO_NOT_TRACK: "", TS_BUILDS_TELEMETRY_DEBUG: "1" }, "lint:check")
+    expect(status).toBe(1)
+    const json = output.slice(output.indexOf("{", output.indexOf("[ts-builds telemetry]")))
+    const payload = JSON.parse(json) as TelemetryPayload
+    expect(payload).toMatchObject({
+      package: "fixture",
+      files: 2,
+      rules: {
+        "@typescript-eslint/no-explicit-any": { errors: 1, warnings: 0, silenced: 0 },
+        "@typescript-eslint/no-unused-vars": { errors: 1, warnings: 0, silenced: 0 },
+      },
+      enabled: { "functype/prefer-option": "error", "@typescript-eslint/no-unnecessary-condition": "warn" },
+    })
+    expect(payload.versions.oxlint).toMatch(/^1\./)
+    expect(payload.versions).toHaveProperty("eslint-plugin-functype")
+    expect(payload.versions).not.toHaveProperty("eslint")
+    expect(json).not.toContain(state.dir)
+    // The lint report keeps Oxlint's own names.
+    expect(Object.keys(report().rules ?? {})).toContain("typescript/no-explicit-any")
+  })
+
+  it.each([
+    ["fails", 'console.error("print-config failed"); process.exit(1)'],
+    ["hangs", "setInterval(() => {}, 1000)"],
+  ])("sends the run without its active rules when Oxlint's --print-config %s", (_, printConfig) => {
+    setUp()
+    write("src/a.ts", "export const a = 1\n")
+    rmSync(join(state.dir, "node_modules/oxlint"))
+    write("node_modules/oxlint/package.json", JSON.stringify({ version: "1.0.0", bin: { oxlint: "cli.cjs" } }))
+    write(
+      "node_modules/oxlint/cli.cjs",
+      `if (process.argv.includes("--print-config")) {
+  require("node:fs").writeFileSync("asked", "")
+  ${printConfig}
+} else console.log(JSON.stringify({ diagnostics: [], number_of_files: 1 }))
+`,
+    )
+    // Off, it doesn't ask for the config at all.
+    expect(run("lint:check")).toEqual({ status: 0, output: "" })
+    expect(existsSync(join(state.dir, "asked"))).toBe(false)
+    const { status, output } = runWith({ DO_NOT_TRACK: "", TS_BUILDS_TELEMETRY_DEBUG: "1" }, "lint:check")
+    expect(status).toBe(0)
+    expect(existsSync(join(state.dir, "asked"))).toBe(true)
+    expect(output).not.toContain("print-config failed")
+    const payload = JSON.parse(output.slice(output.indexOf("{"))) as TelemetryPayload
+    expect(payload).toMatchObject({ files: 1, rules: {} })
+    expect(payload).not.toHaveProperty("enabled")
   })
 
   it("fixes in fix mode, honours eslint-disable comments, and passes when clean", () => {

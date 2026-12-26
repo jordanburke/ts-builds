@@ -21,12 +21,14 @@ import {
   nearestOxcConfig,
   notInstalled,
   oxcScript,
+  printOxlintConfig,
   readOxlintOutput,
   runScript,
   toEslintResults,
+  withEslintRuleNames,
 } from "../oxc"
 import { runCommand } from "../process"
-import { reportLintTelemetry } from "../telemetry"
+import { installedVersion, reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
 
 const TRANSIENT_RM_ERRORS = Set.of("EBUSY", "EPERM", "ENOTEMPTY", "EMFILE")
 const RETRY_DELAYS_MS = [100, 250, 500, 1000]
@@ -498,8 +500,8 @@ export function warningLimitMessage(
 }
 
 /**
- * Lints with the project's Oxlint, writes the sidecar and prints. A throw is fatal, as with ESLint: an Oxlint that
- * can't start, or that finds no files, must not pass. It sends no telemetry. The exit code is Oxlint's own, which is
+ * Lints with the project's Oxlint, writes the sidecar, prints, and sends telemetry. A throw is fatal, as with ESLint:
+ * an Oxlint that can't start, or that finds no files, must not pass. The exit code is Oxlint's own, which is
  * also 1 for warnings alone when the project's Oxlint config limits them.
  */
 async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string): Promise<Linted> {
@@ -511,7 +513,9 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
     ),
   )
   const args = ["-f", "json", ...(fix ? ["--fix"] : []), ...lintTargets(config, targetDir)]
+  const startedAt = performance.now()
   const { code, stdout } = await runScript(script, args, true)
+  const durationMs = performance.now() - startedAt
   const output = readOxlintOutput(stdout).orThrow((error) => error)
   const results = toEslintResults(output)
   const report = { ...buildLintReport(results, fix, pkg), fileCount: output.number_of_files }
@@ -521,6 +525,17 @@ async function lintWithOxlint(config: ResolvedConfig, fix: boolean, pkg: string)
   if (code !== 0 && report.errorCount === 0) {
     console.error(`✗ Oxlint found more warnings than its own config allows: ${report.warningCount}.`)
   }
+  // Opt-in, and off unless TS_BUILDS_TELEMETRY=1. Never throws or changes the exit code.
+  await reportLintTelemetry({
+    results: withEslintRuleNames(results),
+    fileCount: output.number_of_files,
+    fix,
+    durationMs,
+    packageName: packageJsonName(targetDir),
+    linter: { name: "oxlint", version: installedVersion("oxlint", targetDir).getOrElse(() => "unknown") },
+    dir: targetDir,
+    configFor: () => printOxlintConfig(script, TELEMETRY_TIMEOUT_MS),
+  })
   return { report, toolCode: code === 0 ? 0 : 1 }
 }
 
@@ -549,7 +564,7 @@ async function lintWithNodeApi(config: ResolvedConfig, fix: boolean, pkg: string
     fix,
     durationMs,
     packageName: packageJsonName(targetDir),
-    eslintVersion: ESLint.version,
+    linter: { name: "eslint", version: ESLint.version },
     dir: targetDir,
     configFor: () => (firstFile === undefined ? Promise.resolve(undefined) : eslint.calculateConfigForFile(firstFile)),
   })
