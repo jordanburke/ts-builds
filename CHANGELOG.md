@@ -4,7 +4,7 @@ All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); sections are generated from
 conventional commits via `ts-builds changelog`.
 
-## [Unreleased]
+## 5.3.1 (2026-12-26)
 
 ### Fixed
 
