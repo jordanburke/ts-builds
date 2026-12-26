@@ -6,6 +6,12 @@ conventional commits via `ts-builds changelog`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`format` and `format:check` no longer skip `src/lib`,** with oxfmt or Prettier. The bundled ignore file lists `lib`
+  because dev builds go there, and that matched source folders too. `format:check` can now fail on files it never
+  looked at: run `ts-builds format` once. Other folders named `lib`, such as `scripts/lib`, are still skipped.
+
 ## 5.3.0 (2026-12-26)
 
 ### Changed

@@ -723,6 +723,7 @@ Create `.prettierignore`:
 ```
 dist
 lib
+!**/src/lib
 node_modules
 coverage
 *.min.js

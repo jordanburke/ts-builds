@@ -1,9 +1,11 @@
 # Dependencies
 node_modules
 
-# Build outputs
+# Build outputs. `ts-builds dev` builds into lib/, but src/lib is source. Not `!**/src/**/lib`: in a project kept
+# under a folder named src, oxfmt would then format its lib/ build too.
 dist
 lib
+!**/src/lib
 coverage
 
 # ts-builds lint sidecars (machine-generated JSON; no trailing-newline contract)

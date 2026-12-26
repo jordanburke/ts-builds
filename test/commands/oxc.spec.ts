@@ -357,6 +357,25 @@ describe("oxfmt, the default formatter", () => {
     expect(run("format:check").status).toBe(0)
   })
 
+  // `ts-builds dev` builds into lib/, so that is skipped as dist/ is. src/lib is source.
+  it.each(["oxfmt", "prettier"])("formats src/lib, but not a lib/ build folder, with %s", (tool) => {
+    if (tool === "prettier") link("prettier")
+    write("ts-builds.config.json", JSON.stringify({ format: { tool } }))
+    const folders = ["", "packages/a/", "src/b/"]
+    folders.forEach((folder) => {
+      write(`${folder}src/lib/x.ts`, "export const a   = 1;\n")
+      write(`${folder}lib/x.ts`, "export const a   = 1;\n")
+    })
+    write("lib/src/lib/x.ts", "export const a   = 1;\n")
+
+    expect(run("format").status).toBe(0)
+    folders.forEach((folder) => {
+      expect(read(`${folder}src/lib/x.ts`)).toBe("export const a = 1\n")
+      expect(read(`${folder}lib/x.ts`)).toBe("export const a   = 1;\n")
+    })
+    expect(read("lib/src/lib/x.ts")).toBe("export const a   = 1;\n")
+  })
+
   it("uses the project's own oxfmt config", () => {
     setUp()
     write(".oxfmtrc.json", '{ "singleQuote": true, "semi": true }\n')

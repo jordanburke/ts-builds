@@ -203,7 +203,7 @@ export default { ...functype, rules: { ...functype.rules, "functype/prefer-optio
 - **An ESLint config beside the Oxlint one stops `lint`,** until you delete one or set `lint.tool`.
 - Oxlint's JS plugins, which run the functype rules, are in alpha, and oxfmt is before 1.0. ts-builds pins oxfmt, so the style only changes with a ts-builds release.
 
-**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. It skips `.toml` files, as Prettier does, but tidies TOML blocks inside Markdown. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
+**Format.** With no oxfmt config, `format` uses `ts-builds/oxfmt`, the same style as `ts-builds/prettier`, and the same ignore files. oxfmt also skips whatever `.gitignore` lists. Folders named `lib` are skipped as build output, except `src/lib`. It skips `.toml` files, as Prettier does, but tidies TOML blocks inside Markdown. Expect a small diff the first time, since oxfmt breaks a few lines differently. If you have your own Prettier config, even one that extends ours, `format` stops and asks you to run `npx oxfmt --migrate prettier`, because oxfmt wouldn't read it.
 
 oxfmt writes LF line endings, or what an `.editorconfig` sets, where `ts-builds/prettier` keeps what a file has. If anyone checks the project out on Windows, put `* text=auto eol=lf` in `.gitattributes`, or `format:check` fails there.
 
