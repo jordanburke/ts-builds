@@ -214,7 +214,7 @@ importers:
         version: 2.6.1
       functype-os:
         specifier: ^2.0.0
-        version: 2.6.0(functype@2.6.1)
+        version: 2.6.1(functype@2.6.1)
       oxfmt:
         specifier: 0.84.0
         version: 0.84.0
@@ -1664,8 +1664,8 @@ packages:
   function-bind@1.1.2:
     resolution: {integrity: sha512-7XHNxH7qX9xG5mIwxkhumTox/MIRNcOgDrxWsMt2pAr23WHp6MrRlN7FBSFpCpr+oVO0F744iUgR82nJMfG2SA==}
 
-  functype-os@2.6.0:
-    resolution: {integrity: sha512-1vkcDPqn8keCwJ4irQmg3sUiWwvOp66P/z2nh3F2O2Z7mC4oQ0lD1G5V49s0YPzOQs0PP2ToY22XU2bi6h7omQ==}
+  functype-os@2.6.1:
+    resolution: {integrity: sha512-uDUPc3DwSzoBFYaY5/DeMGhQD5NvInkY4mhMPb88apetVwkXCVdf4iuu9B0IknxqUuQcWLTG1HD6FitKpZ3BPQ==}
     engines: {node: '>=18.17.0'}
     peerDependencies:
       functype: '>=2.0.0'
@@ -3444,7 +3444,7 @@ snapshots:
 
   function-bind@1.1.2: {}
 
-  functype-os@2.6.0(functype@2.6.1):
+  functype-os@2.6.1(functype@2.6.1):
     dependencies:
       functype: 2.6.1
 
