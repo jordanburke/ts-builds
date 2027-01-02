@@ -399,7 +399,7 @@ on for everyone who runs it, so set them only where you mean to, such as your ow
 | `TS_BUILDS_TELEMETRY_TRACE=1` | Adds `trace`: the repo, the commit, and each finding's file and line. See below.                                           |
 | `DO_NOT_TRACK=1`              | Turns it off, whatever else is set.                                                                                        |
 
-Each run sends one JSON object:
+Each lint run sends one JSON object. [Type-check runs](#type-check-runs) send their own.
 
 ```json
 {
@@ -495,6 +495,39 @@ fails before linting, such as one with a broken config, sends nothing.
 
 It doesn't cover `lint.useProjectEslint`, which spawns your own ESLint so ts-builds never sees the
 results. It also doesn't cover scripts that call `oxlint` or `eslint` directly instead of `ts-builds lint`.
+
+#### Type-check runs
+
+With the same settings, `ts-builds typecheck` sends how often each compiler error fired. Lint can't see those: a wrong
+method name or a wrong type is a compiler error.
+
+```json
+{
+  "schema": 2,
+  "kind": "typecheck",
+  "package": "@acme/api",
+  "project": "3f9c2a1b7d4e6f80",
+  "ci": false,
+  "agent": "claude-code",
+  "durationMs": 2310,
+  "exitCode": 2,
+  "versions": { "node": "24.20.0", "ts-builds": "5.4.0", "typescript": "6.0.3", "functype": "2.7.0" },
+  "errors": { "TS2322": 1, "TS2339": 3 },
+  "missingMembers": { "Option": 2 }
+}
+```
+
+- **Never sent:** message text, member names, file paths or code, even with `TS_BUILDS_TELEMETRY_TRACE=1`.
+- **`errors`:** counts by TypeScript's error code. A run that finds none still sends, with `{}`.
+- **`missingMembers`:** errors for a member that a functype type doesn't have, by type, such as calling `getOrDefault` on
+  an `Option`. Only the type is sent. It's left out when the project doesn't have functype installed. `Map` and `Set`
+  aren't counted, because TypeScript prints the built-in ones the same way, and another library's `Option` or `List`
+  counts as functype's.
+- **`exitCode`:** `tsc`'s own. Nonzero with no `errors` means `tsc` itself failed.
+- **`schema` is 2,** so a receiver that only knows lint runs can reject it rather than store it as a clean lint.
+
+`tsc`'s output is the same, but prints when it finishes. Scripts that call `tsc` directly send nothing, and neither do
+`compile` or `build`.
 
 To turn it on in GitHub Actions, set both variables on the job:
 

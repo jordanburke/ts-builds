@@ -5,7 +5,7 @@ import { type Option, Try } from "functype"
 
 import { targetDir } from "./config"
 import { packageJsonOf, runScript } from "./oxc"
-import { runCommand } from "./process"
+import { captureCommand, runCommand } from "./process"
 
 type PackageJson = {
   readonly bin?: Readonly<Record<string, string>>
@@ -39,5 +39,14 @@ export async function runTsc(args: ReadonlyArray<string>): Promise<number> {
   return typescriptCompiler().fold(
     () => runCommand("tsc", args),
     async (script) => (await runScript(script, args, false)).code,
+  )
+}
+
+/** `runTsc`, with its stdout returned instead of printed. */
+export function captureTsc(args: ReadonlyArray<string>): Promise<{ readonly code: number; readonly stdout: string }> {
+  if (declaresNativeTypeScript()) return captureCommand("tsc", args)
+  return typescriptCompiler().fold(
+    () => captureCommand("tsc", args),
+    (script) => runScript(script, args, true),
   )
 }
