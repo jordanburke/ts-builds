@@ -91,15 +91,19 @@ export type Trace = {
   readonly dropped: number
 }
 
-export type TelemetryPayload = {
-  readonly schema: number
-  /** The linted package's `package.json` name, sent as-is. Absent when `package.json` has no name. */
+/** Where a run happened and who ran it. */
+export type RunContext = {
+  /** The checked package's `package.json` name, sent as-is. Absent when `package.json` has no name. */
   readonly package?: string
   /** A salted hash of the git remote, so packages from one repo group together without naming it. */
   readonly project?: string
   readonly ci: boolean
-  /** The coding agent running the lint, when it can be detected. */
+  /** The coding agent running it, when it can be detected. */
   readonly agent?: string
+}
+
+export type TelemetryPayload = RunContext & {
+  readonly schema: number
   readonly fix: boolean
   readonly durationMs: number
   readonly files: number
@@ -454,6 +458,29 @@ export function fitTrace(payload: TelemetryPayload, trace: Trace, maxBytes: numb
   }
 }
 
+/** A package's installed version, in the project at `dir` or else the copy ts-builds brings. */
+export const installedIn = (dir: string, name: string): Option<string> =>
+  installedVersion(name, dir).orElse(() => tsBuildsRoot().flatMap((root) => installedVersion(name, root)))
+
+/** The versions of Node and ts-builds. */
+export const toolchainVersions = (): Record<string, string> => ({
+  node: process.versions.node,
+  "ts-builds": tsBuildsRoot()
+    .flatMap((dir) => versionIn(join(dir, "package.json")))
+    .getOrElse(() => "unknown"),
+})
+
+export function runContext(dir: string, packageName: Option<string>, env: NodeJS.ProcessEnv): RunContext {
+  const project = gitRemote(dir).map(projectId)
+  const agent = detectAgent(env)
+  return {
+    ...packageName.map((name) => ({ package: name })).getOrElse(() => ({})),
+    ...project.map((id) => ({ project: id })).getOrElse(() => ({})),
+    ci: isCi(env),
+    ...agent.map((name) => ({ agent: name })).getOrElse(() => ({})),
+  }
+}
+
 /** What linted, and its installed version. */
 export type Linter = { readonly name: "eslint" | "oxlint"; readonly version: string }
 
@@ -550,9 +577,7 @@ function versionsFor(
   rules: Readonly<Record<string, RuleCounts>>,
   active: Option<ActiveConfig>,
 ): Record<string, string> {
-  const root = tsBuildsRoot()
-  const lookup = (name: string): Option<string> =>
-    installedVersion(name, run.dir).orElse(() => root.flatMap((dir) => installedVersion(name, dir)))
+  const lookup = (name: string): Option<string> => installedIn(run.dir, name)
   const configured = active.map((a) => a.plugins).getOrElse(() => [])
   const claimed = (name: string): Option<string> =>
     Option(configured.find((p) => p.name === name)).flatMap((p) => p.metaVersion)
@@ -572,8 +597,7 @@ function versionsFor(
       .toArray(),
   )
   return {
-    node: process.versions.node,
-    "ts-builds": root.flatMap((dir) => versionIn(join(dir, "package.json"))).getOrElse(() => "unknown"),
+    ...toolchainVersions(),
     [run.linter.name]: run.linter.version,
     ...installed("typescript"),
     // Runs Oxlint's typed rules.
@@ -592,16 +616,11 @@ export function buildTelemetryPayload(
   active: Option<ActiveConfig> = Option.none<ActiveConfig>(),
 ): TelemetryPayload {
   const stats = ruleStats(run.results)
-  const project = gitRemote(run.dir).map(projectId)
-  const agent = detectAgent(env)
   const messages = messageStats(run.results)
   const trace = traceOn(env) ? gitTrace(run.results, run.dir) : Option.none<Trace>()
   const payload: TelemetryPayload = {
     schema: TELEMETRY_SCHEMA_VERSION,
-    ...run.packageName.map((name) => ({ package: name })).getOrElse(() => ({})),
-    ...project.map((id) => ({ project: id })).getOrElse(() => ({})),
-    ci: isCi(env),
-    ...agent.map((name) => ({ agent: name })).getOrElse(() => ({})),
+    ...runContext(run.dir, run.packageName, env),
     fix: run.fix,
     durationMs: Math.round(run.durationMs),
     files: run.fileCount ?? run.results.length,
@@ -619,7 +638,7 @@ export function buildTelemetryPayload(
  * awaited rather than left in flight, so the run's exit can't cut it off or be held open by it.
  */
 export async function sendTelemetry(
-  payload: TelemetryPayload,
+  payload: object,
   endpoint: string,
   timeoutMs: number = TELEMETRY_TIMEOUT_MS,
 ): Promise<boolean> {
@@ -636,29 +655,24 @@ export async function sendTelemetry(
   return sent.getOrElse(() => false)
 }
 
+export const writeStderr = (line: string): void => void process.stderr.write(`${line}\n`)
+
 /**
- * Report one lint run, as the environment asks. Never throws and never changes the run's result:
- * a failure anywhere in here is dropped.
+ * Send or print one payload, as the environment asks. `build` only runs when there is something to do
+ * with it. Telemetry must never affect a run, so any failure in here is dropped.
  */
-export async function reportLintTelemetry(
-  run: LintRun,
-  env: NodeJS.ProcessEnv = process.env,
-  log: (line: string) => void = (line) => process.stderr.write(`${line}\n`),
+export async function deliver(
+  env: NodeJS.ProcessEnv,
+  log: (line: string) => void,
+  build: () => Promise<object>,
 ): Promise<void> {
-  // Telemetry must never affect a lint run, so any failure in here is dropped.
   void (await Try.async(async () => {
     const mode = telemetryMode(env)
     if (mode.kind === "off") {
       if (mode.warning !== undefined) log(`${LOG_PREFIX} ${mode.warning}`)
       return
     }
-    const calculated =
-      run.configFor === undefined ? Option.none<unknown>() : (await Try.async(run.configFor)).toOption()
-    const payload = buildTelemetryPayload(
-      run,
-      env,
-      calculated.map(run.linter.name === "oxlint" ? activeOxlintConfig : activeConfig),
-    )
+    const payload = await build()
     if (mode.kind === "debug") {
       log(`${LOG_PREFIX} TS_BUILDS_TELEMETRY_DEBUG is set, so this was printed and not sent:`)
       log(JSON.stringify(payload, null, 2))
@@ -667,3 +681,19 @@ export async function reportLintTelemetry(
     await sendTelemetry(payload, mode.endpoint)
   }))
 }
+
+/** Report one lint run, as the environment asks. Never throws and never changes the run's result. */
+export const reportLintTelemetry = (
+  run: LintRun,
+  env: NodeJS.ProcessEnv = process.env,
+  log: (line: string) => void = writeStderr,
+): Promise<void> =>
+  deliver(env, log, async () => {
+    const calculated =
+      run.configFor === undefined ? Option.none<unknown>() : (await Try.async(run.configFor)).toOption()
+    return buildTelemetryPayload(
+      run,
+      env,
+      calculated.map(run.linter.name === "oxlint" ? activeOxlintConfig : activeConfig),
+    )
+  })

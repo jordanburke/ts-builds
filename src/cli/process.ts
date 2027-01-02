@@ -55,6 +55,31 @@ export function runCommand(command: string, args: ReadonlyArray<string>, options
   return spawnShell([command, ...args].join(" "), ` ${command}`, options)
 }
 
+/** `runCommand`, with its stdout returned instead of printed. stderr still prints. */
+export function captureCommand(
+  command: string,
+  args: ReadonlyArray<string>,
+  env?: NodeJS.ProcessEnv,
+): Promise<{ readonly code: number; readonly stdout: string }> {
+  return new Promise((resolve) => {
+    const child = spawn([command, ...args].join(" "), {
+      cwd: targetDir,
+      env: resolveEnv(env),
+      stdio: ["ignore", "pipe", "inherit"],
+      shell: true,
+    })
+    const output: { chunks: ReadonlyArray<Buffer> } = { chunks: [] }
+    child.stdout.on("data", (chunk: Buffer) => {
+      output.chunks = [...output.chunks, chunk]
+    })
+    child.on("close", (code) => resolve({ code: code ?? 1, stdout: Buffer.concat(output.chunks).toString("utf-8") }))
+    child.on("error", (err) => {
+      console.error(`Failed to run ${command}: ${err.message}`)
+      resolve({ code: 1, stdout: "" })
+    })
+  })
+}
+
 export function runShellCommand(shellCmd: string, options: RunOptions = {}): Promise<number> {
   return spawnShell(shellCmd, "", options)
 }

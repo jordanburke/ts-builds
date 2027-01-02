@@ -39,7 +39,8 @@ import {
 } from "../oxc"
 import { runCommand } from "../process"
 import { reportLintTelemetry, TELEMETRY_TIMEOUT_MS } from "../telemetry"
-import { runTsc } from "../typescript"
+import { countsTypeErrors, reportTypecheckTelemetry } from "../typecheck-telemetry"
+import { captureTsc, declaresNativeTypeScript, runTsc } from "../typescript"
 
 const TRANSIENT_RM_ERRORS = Set.of("EBUSY", "EPERM", "ENOTEMPTY", "EMFILE")
 const RETRY_DELAYS_MS = [100, 250, 500, 1000]
@@ -649,8 +650,25 @@ async function printLintResults(
     )
 }
 
+/**
+ * Type-checks with the project's TypeScript. With telemetry on, tsc's output goes through here to be counted,
+ * then prints unchanged.
+ */
 export async function runTypecheck(): Promise<number> {
-  return runTsc(["--noEmit"])
+  if (!countsTypeErrors()) return runTsc(["--noEmit"])
+  const startedAt = performance.now()
+  const { code, stdout } = await captureTsc(["--noEmit"])
+  const durationMs = performance.now() - startedAt
+  void (await Try.fromPromise(writeAll(process.stdout, stdout)))
+  await reportTypecheckTelemetry({
+    stdout,
+    exitCode: code,
+    durationMs,
+    packageName: packageJsonName(targetDir),
+    dir: targetDir,
+    compiler: declaresNativeTypeScript() ? "@typescript/native" : "typescript",
+  })
+  return code
 }
 
 export async function runTest(mode: "run" | "watch" | "coverage" | "ui" = "run"): Promise<number> {

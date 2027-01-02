@@ -4,6 +4,15 @@ All notable changes to this project are documented here. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); sections are generated from
 conventional commits via `ts-builds changelog`.
 
+## Unreleased
+
+### Added
+
+- **`ts-builds typecheck` sends telemetry too, if you've turned telemetry on.** It sends how often each TypeScript error
+  code fired, and how often code reached for a member a functype type doesn't have. It never sends message text, member
+  names, paths or code. Type-check runs carry `schema: 2`, so a receiver needs an update to store them, and can reject
+  them until then. With telemetry on, `tsc`'s output prints when it finishes.
+
 ## 5.3.1 (2026-12-26)
 
 ### Fixed

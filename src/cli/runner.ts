@@ -1,6 +1,6 @@
 import { Option, Set } from "functype"
 
-import { runBuild, runFormat, runLint } from "./commands/build"
+import { runBuild, runFormat, runLint, runTypecheck } from "./commands/build"
 import type { CommandDef, ResolvedConfig } from "./config"
 import { escapingValidateCwdError, loadConfig } from "./config"
 import { forgetLintReport } from "./lint-report"
@@ -106,8 +106,8 @@ export function getBuiltinCommands(config: ResolvedConfig): Record<string, Built
     "format:check": { runFn: () => runFormat(true) },
     lint: { runFn: () => runLint(false) },
     "lint:check": { runFn: () => runLint(true) },
-    typecheck: { runFn: () => runTsc(["--noEmit"]) },
-    "ts-types": { runFn: () => runTsc(["--noEmit"]) },
+    typecheck: { runFn: runTypecheck },
+    "ts-types": { runFn: runTypecheck },
     test: { run: "vitest run" },
     "test:watch": { run: "vitest" },
     "test:coverage": { run: "vitest run --coverage" },
