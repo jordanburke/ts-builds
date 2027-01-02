@@ -652,13 +652,12 @@ async function printLintResults(
 
 /**
  * Type-checks with the project's TypeScript. With telemetry on, tsc's output goes through here to be counted,
- * then prints unchanged. tsc drops its colors when it isn't writing to a terminal, so `--pretty` keeps them for
- * someone at one.
+ * then prints unchanged.
  */
 export async function runTypecheck(): Promise<number> {
   if (!countsTypeErrors()) return runTsc(["--noEmit"])
   const startedAt = performance.now()
-  const { code, stdout } = await captureTsc(["--noEmit", ...(process.stdout.isTTY ? ["--pretty"] : [])])
+  const { code, stdout } = await captureTsc(["--noEmit"])
   const durationMs = performance.now() - startedAt
   void (await Try.fromPromise(writeAll(process.stdout, stdout)))
   await reportTypecheckTelemetry({

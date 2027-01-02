@@ -28,6 +28,12 @@ describe("typeErrorCounts", () => {
     expect(typeErrorCounts(PRETTY)).toEqual({ TS2339: 1 })
   })
 
+  it("ignores a quoted source line that looks like an error, with or without colors", () => {
+    const quoted = `12 // src/old.ts(3,5): error TS2339: Property 'x' does not exist on type 'Option<number>'.\n`
+    expect(typeErrorCounts(quoted)).toEqual({})
+    expect(typeErrorCounts(quoted.replace("12", "\u001b[7m12\u001b[0m"))).toEqual({})
+  })
+
   it("counts an error with no file, such as a bad option", () => {
     expect(typeErrorCounts("error TS5023: Unknown compiler option '--bogus'.\n")).toEqual({ TS5023: 1 })
   })
@@ -40,6 +46,20 @@ describe("typeErrorCounts", () => {
 describe("missingMembers", () => {
   it("counts functype types, a companion as its type, and leaves out every other type", () => {
     expect(missingMembers(PLAIN)).toEqual({ Either: 1, Option: 3 })
+  })
+
+  it.each([
+    ["Option<number>[]", {}],
+    ["Option<number> | { q: number; }", {}],
+    ["Option<number> | Option<string>", {}],
+    ["Option<() => List<number>>", { Option: 1 }],
+    ["NoneOf<number>", { Option: 1 }],
+    ["UIO<number>", { IO: 1 }],
+    ["Ref<number>", { Ref: 1 }],
+  ])("counts only a whole functype type: %s", (type, expected) => {
+    expect(missingMembers(`a.ts(1,1): error TS2339: Property 'x' does not exist on type '${type}'.\n`)).toEqual(
+      expected,
+    )
   })
 
   it("reads --pretty output", () => {

@@ -1,4 +1,4 @@
-import type { Option } from "functype"
+import { Option } from "functype"
 
 import {
   deliver,
@@ -10,6 +10,7 @@ import {
   toolchainVersions,
   writeStderr,
 } from "./telemetry"
+import { declaresPackage } from "./typescript"
 
 /**
  * The type-check half of the opt-in telemetry: how often each compiler error code fired in a
@@ -59,10 +60,14 @@ const FUNCTYPE_TYPES: Readonly<Record<string, string>> = {
   SuccessOf: "Try",
   FailureOf: "Try",
   IO: "IO",
+  UIO: "IO",
+  RIO: "IO",
+  Exit: "Exit",
   List: "List",
   LazyList: "LazyList",
   Lazy: "Lazy",
   Obj: "Obj",
+  Ref: "Ref",
   Stack: "Stack",
   Tuple: "Tuple",
 }
@@ -70,11 +75,25 @@ const FUNCTYPE_TYPES: Readonly<Record<string, string>> = {
 // oxlint-disable-next-line no-control-regex -- terminal colors start with an escape character
 const COLOR = /\u001b\[[0-9;]*m/g
 
-/** `file(1,2): error TS1: text`, or `file:1:2 - error TS1: text` with `--pretty`, or no file at all. */
-const ERROR_LINE = /^(?:\S.*?(?:\(\d+,\d+\): |:\d+:\d+ - ))?error TS(\d+): (.*)$/gm
+/** `file(1,2): error TS1: text`, or `file:1:2 - error TS1: text` with `--pretty`, or no file at all. A
+ * line that starts with a number is source that `--pretty` quotes. */
+const ERROR_LINE = /^(?!\d+ )(?:\S.*?(?:\(\d+,\d+\): |:\d+:\d+ - ))?error TS(\d+): (.*)$/gm
 
 /** TS2339 and TS2551, which adds a suggestion. */
-const MISSING_MEMBER = /^Property '.+?' does not exist on type '([A-Za-z]+?)(?:Companion)?[<']/
+const MISSING_MEMBER = /^Property '.+?' does not exist on type '(.+)'\.(?: Did you mean .*)?\s*$/
+
+/**
+ * The name of a type printed as `Name<...>` or `NameCompanion`, and nothing for a type that only contains one, such as
+ * `Option<number>[]` or a union: there the missing member isn't functype's.
+ */
+const wholeTypeName = (printed: string): string => {
+  const generic = /^([A-Za-z]+)<(.*)>$/s.exec(printed.replaceAll("=>", ""))
+  if (generic === null) return /^([A-Za-z]+)Companion$/.exec(printed)?.[1] ?? ""
+  const depthAtEnd = (generic[2] ?? "")
+    .split("")
+    .reduce((depth, c) => (depth < 0 ? depth : depth + (c === "<" ? 1 : c === ">" ? -1 : 0)), 0)
+  return depthAtEnd < 0 ? "" : (generic[1] ?? "")
+}
 
 const errorLines = (stdout: string): ReadonlyArray<{ readonly code: string; readonly text: string }> =>
   [...stdout.replace(COLOR, "").matchAll(ERROR_LINE)].map((m) => ({ code: `TS${m[1]}`, text: m[2] ?? "" }))
@@ -92,14 +111,15 @@ export const typeErrorCounts = (stdout: string): Record<string, number> =>
 export const missingMembers = (stdout: string): Record<string, number> =>
   tally(
     errorLines(stdout).flatMap(({ text }) => {
-      const printed = MISSING_MEMBER.exec(text)?.[1] ?? ""
-      return Object.hasOwn(FUNCTYPE_TYPES, printed) ? [FUNCTYPE_TYPES[printed] ?? printed] : []
+      const name = wholeTypeName(MISSING_MEMBER.exec(text)?.[1] ?? "")
+      return Object.hasOwn(FUNCTYPE_TYPES, name) ? [FUNCTYPE_TYPES[name] ?? name] : []
     }),
   )
 
 export function buildTypecheckPayload(run: TypecheckRun, env: NodeJS.ProcessEnv): TypecheckPayload {
-  // Only the project's own: ts-builds brings a functype for itself.
-  const functype = installedVersion("functype", run.dir)
+  // Only when the project lists it: ts-builds brings a functype for itself, and npm puts that one in the project's
+  // node_modules.
+  const functype = declaresPackage("functype", run.dir) ? installedVersion("functype", run.dir) : Option.none<string>()
   return {
     schema: TYPECHECK_SCHEMA_VERSION,
     kind: "typecheck",

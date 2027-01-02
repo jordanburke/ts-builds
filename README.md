@@ -520,9 +520,10 @@ method name or a wrong type is a compiler error.
 - **Never sent:** message text, member names, file paths or code, even with `TS_BUILDS_TELEMETRY_TRACE=1`.
 - **`errors`:** counts by TypeScript's error code. A run that finds none still sends, with `{}`.
 - **`missingMembers`:** errors for a member that a functype type doesn't have, by type, such as calling `getOrDefault` on
-  an `Option`. Only the type is sent. It's left out when the project doesn't have functype installed. `Map` and `Set`
-  aren't counted, because TypeScript prints the built-in ones the same way, and another library's `Option` or `List`
-  counts as functype's.
+  an `Option`. Only the type is sent. The types are `Option`, `Either`, `Try`, `IO`, `Exit`, `List`, `LazyList`, `Lazy`,
+  `Obj`, `Ref`, `Stack` and `Tuple`. functype's `Map` and `Set` aren't counted, because TypeScript prints the built-in
+  ones the same way. It's left out when neither the project nor a workspace root above it lists functype. In a project
+  that does, another library's `Option` or `List` counts too.
 - **`exitCode`:** `tsc`'s own. Nonzero with no `errors` means `tsc` itself failed.
 - **`schema` is 2,** so a receiver that only knows lint runs can reject it rather than store it as a clean lint.
 

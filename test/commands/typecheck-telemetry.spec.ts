@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process"
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
+import { execFileSync, spawn } from "node:child_process"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { tmpdir } from "node:os"
@@ -35,7 +35,7 @@ export const b: string = 1
 
 beforeEach(() => {
   state.dir = mkdtempSync(join(tmpdir(), "ts-builds-typecheck-telemetry-"))
-  write("package.json", JSON.stringify({ name: "@fixture/types", type: "module" }))
+  write("package.json", JSON.stringify({ name: "@fixture/types", type: "module", dependencies: { functype: "*" } }))
   write(
     "tsconfig.json",
     JSON.stringify({
@@ -111,6 +111,43 @@ describe.skipIf(!existsSync(cliPath))("typecheck telemetry (via built CLI)", () 
     await received(async (env) => expect(await runCli(env)).toEqual(off))
   })
 
+  // `script` gives the CLI a terminal. Its flags are util-linux's.
+  const atTerminal = (env: NodeJS.ProcessEnv): string =>
+    execFileSync("script", ["-qec", `"${process.execPath}" "${cliPath}" typecheck || true`, "/dev/null"], {
+      cwd: state.dir,
+      env: { ...withoutColorSettings(), ...env },
+      encoding: "utf-8",
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+  const withoutColorSettings = (): NodeJS.ProcessEnv =>
+    Object.fromEntries(Object.entries(cleanEnv()).filter(([key]) => key !== "NO_COLOR" && key !== "FORCE_COLOR"))
+  const ON = { TS_BUILDS_TELEMETRY: "1", TS_BUILDS_TELEMETRY_URL: "http://127.0.0.1:1/v1/lint" }
+
+  describe.skipIf(process.platform !== "linux")("at a terminal", () => {
+    it("keeps tsc's colors", () => {
+      const off = atTerminal({})
+      expect(off).toContain("\u001b[")
+      expect(atTerminal(ON)).toBe(off)
+    })
+
+    it("keeps NO_COLOR", () => {
+      const off = atTerminal({ NO_COLOR: "1" })
+      expect(off).not.toContain("\u001b[")
+      expect(atTerminal({ ...ON, NO_COLOR: "1" })).toBe(off)
+    })
+
+    it('keeps "pretty": false from tsconfig.json', () => {
+      const config = JSON.parse(readFileSync(join(state.dir, "tsconfig.json"), "utf-8")) as { compilerOptions: object }
+      write(
+        "tsconfig.json",
+        JSON.stringify({ ...config, compilerOptions: { ...config.compilerOptions, pretty: false } }),
+      )
+      const off = atTerminal({})
+      expect(off).not.toContain("\u001b[")
+      expect(atTerminal(ON)).toBe(off)
+    })
+  })
+
   it("reports a clean run, from a chain too", async () => {
     write("src/a.ts", "export const a = 1\n")
     write("ts-builds.config.json", JSON.stringify({ validateChain: ["typecheck"] }))
@@ -118,9 +155,8 @@ describe.skipIf(!existsSync(cliPath))("typecheck telemetry (via built CLI)", () 
     expect(bodies).toMatchObject([{ exitCode: 0, errors: {}, missingMembers: {} }])
   })
 
-  it("leaves functype out for a project that doesn't have it", async () => {
-    write("src/a.ts", "export const a = 1\n")
-    rmSync(join(state.dir, "node_modules", "functype"))
+  it("leaves functype out for a project that doesn't list it, even when npm has hoisted ts-builds' copy", async () => {
+    write("package.json", JSON.stringify({ name: "@fixture/types", type: "module" }))
     const [body] = await received((env) => runCli(env))
     expect(body).not.toHaveProperty("missingMembers")
     expect(body).not.toHaveProperty("versions.functype")

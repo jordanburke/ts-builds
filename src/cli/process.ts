@@ -59,10 +59,12 @@ export function runCommand(command: string, args: ReadonlyArray<string>, options
 export function captureCommand(
   command: string,
   args: ReadonlyArray<string>,
+  env?: NodeJS.ProcessEnv,
 ): Promise<{ readonly code: number; readonly stdout: string }> {
   return new Promise((resolve) => {
     const child = spawn([command, ...args].join(" "), {
       cwd: targetDir,
+      env: resolveEnv(env),
       stdio: ["ignore", "pipe", "inherit"],
       shell: true,
     })
